@@ -276,6 +276,41 @@
     return load(true);
   };
 
+  // ---------- join link (owner) ----------
+  function joinCard(p) {
+    var box = h('div', { class: 'card' });
+    function draw(L) {
+      var on = h('input', { type: 'checkbox', checked: !!L.enabled });
+      var max = h('input', { type: 'number', min: 1, value: L.max_members || '', style: 'max-width:10rem' });
+      var save = h('button', { class: 'btn', type: 'button', text: t('join_save') });
+      function put(rotate) {
+        return ok(sb().rpc('join_link_set', { p_project: p.id, p_enabled: on.checked, p_max: max.value ? +max.value : null, p_rotate: !!rotate })).then(function (r) { draw(r); SV.toast(t('saved')); });
+      }
+      save.addEventListener('click', SV.run(save, function () { return put(false); }));
+      SV.clear(box).appendChild(h('div', null,
+        h('h3', { text: t('join_title') }), h('p', { class: 'muted small', text: t('join_hint') }),
+        h('label', { class: 'chk' }, on, t('join_on')), SV.field(t('join_max'), max, t('join_max_hint')),
+        h('div', { class: 'muted small', text: t('join_joined', { n: L.joined || 0 }) }), h('div', { style: 'margin-top:.8rem' }, save)));
+      if (L.token && L.enabled) {
+        var url = (window.SV_CONFIG.signInUrl || location.origin).replace(/\/$/, '') + '/#/join/' + L.token;
+        var inp = h('input', { type: 'text', readonly: true, dir: 'ltr', value: url, id: 'joinurl' });
+        var copy = h('button', { class: 'btn ghost small', type: 'button', text: t('join_copy') });
+        copy.addEventListener('click', function () {
+          function done() { SV.toast(t('join_copied')); }
+          inp.focus(); inp.select();
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, function () { try { document.execCommand('copy'); } catch (e) { /* ignore */ } done(); });
+          else { try { document.execCommand('copy'); } catch (e) { /* ignore */ } done(); }
+        });
+        var fresh = h('button', { class: 'btn ghost small', type: 'button', text: t('join_new') });
+        fresh.addEventListener('click', SV.run(fresh, function () { if (!confirm(t('join_new_confirm'))) return; return put(true); }));
+        box.appendChild(h('div', { style: 'margin-top:1rem' }, SV.field(t('join_link'), inp), h('div', { class: 'row' }, copy, fresh)));
+      } else { box.appendChild(h('p', { class: 'muted small', style: 'margin-top:.8rem', text: t('join_off_note') })); }
+    }
+    box.appendChild(h('p', { class: 'muted', text: '…' }));
+    ok(sb().rpc('join_link_get', { p_project: p.id })).then(draw).catch(function (e) { SV.clear(box).appendChild(SV.msg('bad', SV.errText(e))); });
+    return box;
+  }
+
   // ---------- settings ----------
   SV.tabs.settings = function (body, p) {
     var S = JSON.parse(JSON.stringify(p.settings || {}));
@@ -328,6 +363,7 @@
       return ok(sb().from('projects').update(upd).eq('id', p.id)).then(function () { SV.toast(t('saved')); });
     }));
     var el = h('div', { style: 'max-width:46rem' },
+      joinCard(p),
       h('div', { class: 'card' }, h('h3', { text: t('set_general') }), SV.field(t('project_name'), f.name), SV.field(t('language'), f.language), SV.field(t('dialect'), f.dialect),
         SV.field(t('target_participants'), f.target), SV.field(t('sentences_per_participant'), f.per, t('per_hint')), SV.field(t('deadline'), f.dl), SV.field(t('status'), f.status)),
       h('div', { class: 'card' }, h('h3', { text: t('set_audio') }), SV.field(t('sample_rate'), f.rate), SV.field(t('min_seconds'), f.min), SV.field(t('max_seconds'), f.max),

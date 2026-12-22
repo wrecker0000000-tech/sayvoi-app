@@ -78,8 +78,11 @@
       SV.h('thead', null, SV.h('tr', null, head.map(function (x) { return SV.h('th', { text: x }); }))),
       SV.h('tbody', null, rows.map(function (r) { return SV.h('tr', null, r.map(function (c) { return SV.h('td', null, c); })); }))));
   };
+  var fieldSeq = 0;
   SV.field = function (label, input, hint) {
-    return SV.h('div', null, SV.h('label', null, label), input, hint ? SV.h('div', { class: 'muted small', text: hint }) : null);
+    var lab = SV.h('label', null, label);
+    if (input && /^(INPUT|SELECT|TEXTAREA)$/.test(input.tagName)) { if (!input.id) input.id = 'fld' + (++fieldSeq); lab.setAttribute('for', input.id); }
+    return SV.h('div', null, lab, input, hint ? SV.h('div', { class: 'muted small', text: hint }) : null);
   };
   SV.slug = function (s) { return String(s == null ? '' : s).replace(/[^\w.\-\u0600-\u06FF]+/g, '_').replace(/^_+|_+$/g, ''); };
 

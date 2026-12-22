@@ -90,6 +90,7 @@
     else if (p[0] === 'new' && SV.isOwner()) v = SV.views.newProject(ctx);
     else if (p[0] === 'team' && SV.isOwner()) v = SV.views.team(ctx);
     else if (p[0] === 'm' && p[1]) v = SV.views.member(ctx, p[1]);
+    else if (p[0] === 'join' && p[1]) v = SV.views.join(ctx, p[1]);
     else v = home(ctx);
     Promise.resolve(v).catch(function (e) {
       console.error(e);
@@ -97,6 +98,20 @@
     });
   }
   window.addEventListener('hashchange', route);
+
+
+  // ---- join by link ----
+  SV.views.join = function (ctx, token) {
+    ctx.set(h('div', { class: 'card' }, h('p', { class: 'muted', text: t('joining') })));
+    return SV.ok(sb.rpc('join_project', { p_token: token })).then(function (mid) {
+      return SV.ok(sb.from('project_members').select('id,role').eq('id', mid).maybeSingle()).then(function (m) {
+        SV.go(m && m.role === 'participant' ? '#/m/' + mid : '#/');
+      });
+    }).catch(function (e) {
+      var m = String((e && e.message) || ''), key = /join_full/.test(m) ? 'join_full' : /join_invalid/.test(m) ? 'join_invalid' : null;
+      ctx.set(h('div', { class: 'card' }, SV.msg('bad', key ? t(key) : SV.errText(e)), h('a', { href: '#/', text: t('nav_home') })));
+    });
+  };
 
   // ---- home ----
   function home(ctx) {
