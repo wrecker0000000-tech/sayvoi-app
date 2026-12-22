@@ -1,0 +1,372 @@
+/* Staff screens: new project, project tabs (overview, sentences, people, review, settings), team */
+(function () {
+  var SV = window.SV, h = SV.h, t = SV.t;
+  var sb = function () { return SV.sb; };
+  SV.views = SV.views || {};
+  SV.tabs = SV.tabs || {};
+  var ok = SV.ok;
+
+  function count(q) { return q.then(function (r) { if (r.error) throw r.error; return r.count || 0; }); }
+  function inChunks(arr, n) { var o = []; for (var i = 0; i < arr.length; i += n) o.push(arr.slice(i, i + n)); return o; }
+  SV.inChunks = inChunks;
+
+  // ---------- new project ----------
+  SV.views.newProject = function (ctx) {
+    var name = h('input', { type: 'text', maxlength: 120 }), lang = h('input', { type: 'text', placeholder: 'Arabic' }),
+      dia = h('input', { type: 'text', placeholder: 'Egyptian' }), target = h('input', { type: 'number', min: 1 }),
+      per = h('input', { type: 'number', min: 1 }), dl = h('input', { type: 'date' });
+    var btn = h('button', { class: 'btn', type: 'submit', text: t('create') });
+    var form = h('form', { class: 'card', style: 'max-width:34rem', onsubmit: SV.run(btn, function () {
+      if (!name.value.trim()) { SV.toast(t('name_required')); return; }
+      var row = {
+        org_id: SV.profile.org_id, name: name.value.trim(), language: lang.value.trim() || null, dialect: dia.value.trim() || null,
+        target_participants: target.value ? +target.value : null, sentences_per_participant: per.value ? +per.value : null,
+        deadline: dl.value || null, created_by: SV.user.id
+      };
+      return ok(sb().from('projects').insert(row).select('id').single()).then(function (p) { SV.go('#/p/' + p.id + '/sentences'); });
+    }) },
+      h('h1', { text: t('new_project') }), SV.field(t('project_name'), name), SV.field(t('language'), lang), SV.field(t('dialect'), dia),
+      SV.field(t('target_participants'), target), SV.field(t('sentences_per_participant'), per, t('per_hint')),
+      SV.field(t('deadline'), dl), h('div', { style: 'margin-top:1rem' }, btn));
+    ctx.set(form);
+  };
+
+  // ---------- project shell ----------
+  SV.views.project = function (ctx, id, tab) {
+    return ok(sb().from('projects').select('*').eq('id', id).maybeSingle()).then(function (p) {
+      if (!p) throw new Error(t('not_found'));
+      var owner = SV.isOwner();
+      var names = owner ? ['overview', 'sentences', 'people', 'review', 'deliveries', 'settings'] : ['overview', 'review'];
+      if (names.indexOf(tab) < 0) tab = 'overview';
+      var bar = h('div', { class: 'tabs' }, names.map(function (n) {
+        return h('a', { href: '#/p/' + id + '/' + n, class: n === tab ? 'on' : '', text: t('tab_' + n) });
+      }));
+      var body = h('div', null, h('p', { class: 'muted', text: '…' }));
+      ctx.set(h('div', null,
+        h('div', { class: 'row between' }, h('h1', { text: p.name }), SV.statusChip(p.status)),
+        h('div', { class: 'muted small', style: 'margin:-.6rem 0 1rem', text: [p.language, p.dialect].filter(Boolean).join(' · ') }),
+        bar, body));
+      return SV.tabs[tab](body, p, ctx).catch(function (e) {
+        console.error(e); SV.clear(body).appendChild(SV.msg('bad', SV.errText(e)));
+      });
+    });
+  };
+
+  // ---------- overview ----------
+  SV.tabs.overview = function (body, p) {
+    return Promise.all([
+      ok(sb().rpc('project_summary', { p_project: p.id })),
+      ok(sb().rpc('member_progress', { p_project: p.id })),
+      count(sb().from('sentences').select('id', { count: 'exact', head: true }).eq('project_id', p.id))
+    ]).then(function (r) {
+      var s = r[0], rows = r[1], nSent = r[2], el = h('div');
+      if (SV.isOwner() && !nSent) el.appendChild(h('div', { class: 'msg warn' }, t('todo_sentences'), ' ', h('a', { href: '#/p/' + p.id + '/sentences', text: t('tab_sentences') })));
+      if (SV.isOwner() && !s.participants) el.appendChild(h('div', { class: 'msg warn' }, t('todo_people'), ' ', h('a', { href: '#/p/' + p.id + '/people', text: t('tab_people') })));
+      el.appendChild(h('div', { class: 'grid' },
+        SV.stat(s.participants + (p.target_participants ? ' / ' + p.target_participants : ''), t('st_participants')),
+        SV.stat(s.signed, t('st_signed')), SV.stat(nSent, t('st_sentences')), SV.stat(s.recordings, t('st_recordings')),
+        SV.stat(s.waiting, t('st_waiting')), SV.stat(s.accepted, t('st_accepted_n')), SV.stat(s.rejected, t('st_rejected_n'))));
+      el.appendChild(h('h2', { text: t('progress') }));
+      var filter = h('input', { type: 'search', placeholder: t('filter_code'), style: 'max-width:16rem' });
+      var exp = h('button', { class: 'btn ghost small', type: 'button', text: t('export_csv'), onclick: function () {
+        SV.download(SV.csv(['code', 'name', 'email', 'status', 'assigned', 'submitted', 'accepted', 'rejected', 'done'],
+          rows.map(function (m) { return [m.code, m.display_name, m.email, m.status, m.assigned, m.submitted, m.accepted, m.rejected, m.done ? 'yes' : 'no']; })), SV.slug(p.name) + '_progress.csv');
+      } });
+      el.appendChild(h('div', { class: 'row between', style: 'margin-bottom:.6rem' }, filter, exp));
+      var holder = h('div');
+      function draw() {
+        var q = filter.value.trim().toLowerCase();
+        var list = rows.filter(function (m) { return !q || [m.code, m.display_name, m.email].join(' ').toLowerCase().indexOf(q) >= 0; });
+        SV.clear(holder).appendChild(list.length ? SV.table([t('code'), t('name'), t('email'), t('status'), t('progress'), t('st_accepted_n'), t('st_rejected_n')],
+          list.map(function (m) {
+            return [h('span', { class: 'ltr', text: m.code || '' }), m.display_name || '', h('span', { class: 'ltr', text: m.email || '' }),
+              m.done ? SV.chip('ok', t('done')) : SV.statusChip(m.status),
+              h('div', null, h('div', { class: 'small', text: m.submitted + ' / ' + m.assigned }), SV.bar(m.submitted, m.assigned)), String(m.accepted), String(m.rejected)];
+          })) : h('p', { class: 'muted', text: t('empty') }));
+      }
+      filter.addEventListener('input', draw); draw(); el.appendChild(holder);
+      SV.clear(body).appendChild(el);
+    });
+  };
+
+  // ---------- sentences ----------
+  SV.tabs.sentences = function (body, p) {
+    return Promise.all([
+      ok(sb().from('sentences').select('position,text').eq('project_id', p.id).order('position').limit(100)),
+      count(sb().from('sentences').select('id', { count: 'exact', head: true }).eq('project_id', p.id)),
+      count(sb().from('recordings').select('id', { count: 'exact', head: true }).eq('project_id', p.id)),
+      count(sb().from('project_members').select('id', { count: 'exact', head: true }).eq('project_id', p.id).not('consent_at', 'is', null))
+    ]).then(function (r) {
+      var first = r[0], total = r[1], recs = r[2], signed = r[3];
+      var locked = recs > 0 || signed > 0;
+      var ta = h('textarea', { placeholder: t('sent_ph'), style: 'min-height:10rem' });
+      var file = h('input', { type: 'file', accept: '.txt,.csv,text/plain' });
+      file.addEventListener('change', function () { if (file.files[0]) SV.readText(file.files[0]).then(function (x) { ta.value = x; info(); }); });
+      var mode = h('select', null, h('option', { value: 'append', text: t('mode_append') }), locked ? null : h('option', { value: 'replace', text: t('mode_replace') }));
+      var infoEl = h('div', { class: 'muted small' });
+      function lines() {
+        var seen = {}, out = [];
+        ta.value.split(/\r?\n/).forEach(function (l) { l = l.trim(); if (l && !seen[l]) { seen[l] = 1; out.push(l); } });
+        return out;
+      }
+      function info() { var L = lines(); infoEl.textContent = t('lines_found', { n: L.length }); }
+      ta.addEventListener('input', info);
+      var btn = h('button', { class: 'btn', type: 'button', text: t('save_sentences') });
+      btn.addEventListener('click', SV.run(btn, function () {
+        var L = lines(); if (!L.length) { SV.toast(t('empty')); return; }
+        if (L.some(function (x) { return x.length > 500; })) { SV.toast(t('too_long_line')); return; }
+        var rep = mode.value === 'replace';
+        if (!confirm(t(rep ? 'confirm_replace' : 'confirm_append', { n: L.length }))) return;
+        var start = Promise.resolve(0);
+        if (rep) start = ok(sb().from('sentences').delete().eq('project_id', p.id)).then(function () { return 0; });
+        else start = ok(sb().from('sentences').select('position').eq('project_id', p.id).order('position', { ascending: false }).limit(1)).then(function (x) { return x.length ? x[0].position : 0; });
+        return start.then(function (base) {
+          var rows = L.map(function (x, i) { return { project_id: p.id, position: base + i + 1, text: x }; });
+          return inChunks(rows, 500).reduce(function (pr, ch) { return pr.then(function () { return ok(sb().from('sentences').insert(ch)); }); }, Promise.resolve());
+        }).then(function () { SV.toast(t('saved')); SV.go('#/p/' + p.id + '/sentences'); });
+      }));
+      var el = h('div', null,
+        h('p', { class: 'muted', text: t('sentences_intro') }),
+        locked ? h('div', { class: 'msg warn', text: t('sent_locked') }) : null,
+        h('div', { class: 'card' }, SV.field(t('sentences_one_per_line'), ta), h('div', { class: 'row', style: 'margin-top:.5rem' }, file), infoEl,
+          SV.field(t('mode'), mode), h('div', { style: 'margin-top:1rem' }, btn)),
+        h('h2', { text: t('current_sentences', { n: total }) }),
+        first.length ? SV.table(['#', t('sentence')], first.map(function (s) { return [String(s.position), h('span', { dir: 'auto', text: s.text })]; })) : h('p', { class: 'muted', text: t('empty') }),
+        total > first.length ? h('p', { class: 'muted small', text: t('showing_first', { n: first.length }) }) : null);
+      SV.clear(body).appendChild(el);
+    });
+  };
+
+  // ---------- people ----------
+  SV.tabs.people = function (body, p) {
+    return Promise.all([
+      ok(sb().from('project_members').select('*').eq('project_id', p.id).order('role').order('code')),
+      ok(sb().rpc('member_progress', { p_project: p.id }))
+    ]).then(function (r) {
+      var members = r[0], prog = {}; r[1].forEach(function (x) { prog[x.member_id] = x; });
+      var ta = h('textarea', { placeholder: t('emails_ph'), dir: 'ltr' });
+      var role = h('select', null, h('option', { value: 'participant', text: t('role_participant') }), h('option', { value: 'client', text: t('role_client') }));
+      var btn = h('button', { class: 'btn', type: 'button', text: t('add') });
+      btn.addEventListener('click', SV.run(btn, function () {
+        var pe = SV.parseEmails(ta.value);
+        if (pe.bad.length) { SV.toast(t('bad_emails', { list: pe.bad.slice(0, 3).join(', ') })); return; }
+        if (!pe.emails.length) { SV.toast(t('empty')); return; }
+        var rows = pe.emails.map(function (e) { return { project_id: p.id, email: e, role: role.value }; });
+        return inChunks(rows, 200).reduce(function (pr, ch) {
+          return pr.then(function (n) {
+            return ok(sb().from('project_members').upsert(ch, { onConflict: 'project_id,email', ignoreDuplicates: true }).select('id')).then(function (d) { return n + d.length; });
+          });
+        }, Promise.resolve(0)).then(function (n) {
+          SV.toast(t('added_n', { n: n, skipped: rows.length - n })); SV.go('#/p/' + p.id + '/people');
+        });
+      }));
+      var msgText = t('invite_text', { url: (window.SV_CONFIG && window.SV_CONFIG.signInUrl) || location.origin });
+      var copy = h('button', { class: 'btn ghost small', type: 'button', text: t('copy_invite'), onclick: function () {
+        if (navigator.clipboard) navigator.clipboard.writeText(msgText).then(function () { SV.toast(t('copied')); }); else SV.toast(msgText);
+      } });
+      var rows = members.map(function (m) {
+        var pr = prog[m.id];
+        var del = h('button', { class: 'btn ghost small', type: 'button', text: t('remove') });
+        del.addEventListener('click', SV.run(del, function () {
+          if (!confirm(t('confirm_remove', { email: m.email }))) return;
+          return ok(sb().from('project_members').delete().eq('id', m.id)).then(function () { SV.go(location.hash); });
+        }));
+        return [h('span', { class: 'ltr', text: m.code || '' }), h('span', { class: 'ltr', text: m.email }), SV.chip('', t('role_' + m.role)),
+          m.consent_at ? SV.chip('ok', t('signed')) : SV.chip('', t('st_' + m.status)),
+          m.role === 'participant' && pr ? pr.submitted + ' / ' + pr.assigned : '',
+          SV.isOwner() && !m.consent_at ? del : ''];
+      });
+      var el = h('div', null,
+        SV.isOwner() ? h('div', { class: 'card' }, h('h3', { text: t('add_people') }), h('p', { class: 'muted small', text: t('add_people_hint') }),
+          ta, SV.field(t('role'), role), h('div', { class: 'row', style: 'margin-top:1rem' }, btn, copy)) : null,
+        h('h2', { text: t('people_n', { n: members.length }) }),
+        members.length ? SV.table([t('code'), t('email'), t('role'), t('status'), t('progress'), ''], rows) : h('p', { class: 'muted', text: t('empty') }));
+      SV.clear(body).appendChild(el);
+    });
+  };
+
+  // ---------- review ----------
+  var REASONS = ['r_noise', 'r_wrong_text', 'r_clipped', 'r_quiet', 'r_cut', 'r_other'];
+  SV.reasonSelect = function () {
+    var sel = h('select', null, REASONS.map(function (k) { return h('option', { value: k, text: t(k) }); }));
+    var other = h('input', { type: 'text', placeholder: t('r_note'), maxlength: 200, style: 'margin-top:.3rem' });
+    var box = h('div', null, sel, other);
+    box.value = function () { return t(sel.value) + (other.value.trim() ? ': ' + other.value.trim() : ''); };
+    return box;
+  };
+  SV.signedUrl = function (path) {
+    return sb().storage.from('recordings').createSignedUrl(path, 3600).then(function (r) { if (r.error) throw r.error; return r.data.signedUrl; });
+  };
+  SV.issueChips = function (a) {
+    var out = [];
+    ((a && a.issues) || []).forEach(function (i) { out.push(SV.chip('warn', t('iss_' + i))); out.push(' '); });
+    return out;
+  };
+
+  SV.tabs.review = function (body, p) {
+    var status = h('select', null, ['submitted', 'accepted', 'rejected'].map(function (s) { return h('option', { value: s, text: t('st_' + s) }); }));
+    var code = h('input', { type: 'search', placeholder: t('filter_code'), style: 'max-width:12rem' });
+    var list = h('div'), more = h('button', { class: 'btn ghost', type: 'button', text: t('load_more'), hidden: true });
+    var PAGE = 20, offset = 0, memCache = {}, sentCache = {};
+
+    function loadRefs(recs) {
+      var needM = [], needS = [];
+      recs.forEach(function (r) { if (!memCache[r.member_id] && needM.indexOf(r.member_id) < 0) needM.push(r.member_id); if (!sentCache[r.sentence_id] && needS.indexOf(r.sentence_id) < 0) needS.push(r.sentence_id); });
+      return Promise.all([
+        needM.length ? ok(sb().from('project_members').select('id,code,profile').in('id', needM)) : [],
+        needS.length ? ok(sb().from('sentences').select('id,position,text').in('id', needS)) : []
+      ]).then(function (x) { x[0].forEach(function (m) { memCache[m.id] = m; }); x[1].forEach(function (s) { sentCache[s.id] = s; }); });
+    }
+    function card(r) {
+      var m = memCache[r.member_id] || {}, s = sentCache[r.sentence_id] || {};
+      var audioBox = h('div', { style: 'flex:1;min-width:14rem' });
+      var play = h('button', { class: 'btn ghost small', type: 'button', text: t('play') });
+      play.addEventListener('click', SV.run(play, function () {
+        return SV.signedUrl(r.storage_path).then(function (u) {
+          SV.clear(audioBox).appendChild(h('audio', { controls: true, autoplay: true, src: u }));
+        });
+      }));
+      var reason = SV.reasonSelect(); reason.hidden = true;
+      var acc = h('button', { class: 'btn ok small', type: 'button', text: t('accept') });
+      var rej = h('button', { class: 'btn bad small', type: 'button', text: t('reject') });
+      var conf = h('button', { class: 'btn bad small', type: 'button', text: t('confirm_reject'), hidden: true });
+      var el = h('div', { class: 'card' });
+      function decide(dec, why) {
+        return ok(sb().rpc('review_recording', { p_rec: r.id, p_decision: dec, p_reason: why || null, p_stage: 'staff' })).then(function () {
+          r.status = dec === 'accept' ? 'accepted' : 'rejected';
+          if (status.value === 'submitted') { el.remove(); offset = Math.max(0, offset - 1); if (!list.querySelector('.card')) return load(true); } else SV.toast(t('saved'));
+        });
+      }
+      acc.addEventListener('click', SV.run(acc, function () { return decide('accept'); }));
+      rej.addEventListener('click', function () { reason.hidden = false; conf.hidden = false; rej.hidden = true; });
+      conf.addEventListener('click', SV.run(conf, function () { return decide('reject', reason.value()); }));
+      el.appendChild(h('div', { class: 'row between' },
+        h('div', null, h('b', { class: 'ltr', text: m.code || '' }), ' ', h('span', { class: 'muted small', text: '#' + (s.position || '') + ' · ' + SV.fmtSec(r.duration_ms) + ' · take ' + r.take })),
+        h('div', null, SV.statusChip(r.status))));
+      el.appendChild(h('div', { dir: 'auto', style: 'margin:.5rem 0;font-size:1.1rem', text: s.text || '' }));
+      el.appendChild(h('div', null, SV.issueChips(r.auto_check)));
+      if (r.reason) el.appendChild(h('div', { class: 'muted small', text: t('reason') + ': ' + r.reason }));
+      el.appendChild(h('div', { class: 'row', style: 'margin-top:.5rem' }, play, audioBox));
+      el.appendChild(h('div', { class: 'row', style: 'margin-top:.6rem' }, acc, rej, conf));
+      el.appendChild(reason);
+      return el;
+    }
+    function load(reset) {
+      if (reset) { offset = 0; SV.clear(list); }
+      var q = sb().from('recordings').select('*').eq('project_id', p.id).eq('superseded', false).eq('status', status.value)
+        .order('created_at', { ascending: status.value === 'submitted' }).range(offset, offset + PAGE - 1);
+      var codeQ = code.value.trim().toUpperCase();
+      var pre = Promise.resolve(null);
+      if (codeQ) pre = ok(sb().from('project_members').select('id').eq('project_id', p.id).ilike('code', codeQ + '%')).then(function (ms) { return ms.map(function (m) { return m.id; }); });
+      return pre.then(function (ids) {
+        if (ids) { if (!ids.length) return []; q = q.in('member_id', ids); }
+        return ok(q);
+      }).then(function (recs) {
+        return loadRefs(recs).then(function () {
+          recs.forEach(function (r) { list.appendChild(card(r)); });
+          offset += recs.length; more.hidden = recs.length < PAGE;
+          if (reset && !recs.length) list.appendChild(h('p', { class: 'muted', text: t('nothing_to_review') }));
+        });
+      });
+    }
+    status.addEventListener('change', function () { load(true); });
+    var tm; code.addEventListener('input', function () { clearTimeout(tm); tm = setTimeout(function () { load(true); }, 350); });
+    more.addEventListener('click', SV.run(more, function () { return load(false); }));
+    SV.clear(body).appendChild(h('div', null, h('div', { class: 'row', style: 'margin-bottom:.8rem' }, status, code), list, h('div', { class: 'center' }, more)));
+    return load(true);
+  };
+
+  // ---------- settings ----------
+  SV.tabs.settings = function (body, p) {
+    var S = JSON.parse(JSON.stringify(p.settings || {}));
+    S.audio = S.audio || {}; S.profile_fields = S.profile_fields || [];
+    var f = {
+      name: h('input', { type: 'text', value: p.name, maxlength: 120 }), language: h('input', { type: 'text', value: p.language || '' }),
+      dialect: h('input', { type: 'text', value: p.dialect || '' }), target: h('input', { type: 'number', min: 1, value: p.target_participants || '' }),
+      per: h('input', { type: 'number', min: 1, value: p.sentences_per_participant || '' }), dl: h('input', { type: 'date', value: p.deadline || '' }),
+      status: h('select', null, ['draft', 'active', 'closed'].map(function (s) { return h('option', { value: s, text: t('st_' + s), selected: s === p.status }); })),
+      rate: h('select', null, [16000, 22050, 24000, 44100, 48000].map(function (r) { return h('option', { value: r, text: r + ' Hz', selected: r === (S.audio.sample_rate || 16000) }); })),
+      min: h('input', { type: 'number', step: '0.1', min: 0, value: S.audio.min_seconds != null ? S.audio.min_seconds : 0.5 }),
+      max: h('input', { type: 'number', step: '0.5', min: 1, value: S.audio.max_seconds != null ? S.audio.max_seconds : 10 }),
+      proc: h('input', { type: 'checkbox', checked: !!S.audio.processing }),
+      mode: h('select', null, ['all', 'random', 'first'].map(function (s) { return h('option', { value: s, text: t('am_' + s), selected: s === (S.assignment_mode || 'all') }); })),
+      review: h('input', { type: 'checkbox', checked: !!S.client_review_enabled }),
+      naming: h('input', { type: 'text', value: S.naming || '{code}_{position}', dir: 'ltr' }),
+      cver: h('input', { type: 'text', value: S.consent_version || '1', dir: 'ltr' }),
+      ctext: h('textarea', { style: 'min-height:9rem' })
+    };
+    f.ctext.value = S.consent_text || '';
+    var fieldsBox = h('div');
+    function drawFields() {
+      SV.clear(fieldsBox);
+      S.profile_fields.forEach(function (fl, i) {
+        var key = h('input', { type: 'text', value: fl.key, dir: 'ltr', placeholder: 'key' }), lab = h('input', { type: 'text', value: fl.label, placeholder: t('label') });
+        var req = h('input', { type: 'checkbox', checked: !!fl.required }), vis = h('input', { type: 'checkbox', checked: !!fl.client_visible });
+        key.addEventListener('input', function () { fl.key = key.value.trim(); }); lab.addEventListener('input', function () { fl.label = lab.value; });
+        req.addEventListener('change', function () { fl.required = req.checked; }); vis.addEventListener('change', function () { fl.client_visible = vis.checked; });
+        fieldsBox.appendChild(h('div', { class: 'field-row' }, key, lab,
+          h('label', { class: 'chk' }, req, t('required')), h('label', { class: 'chk' }, vis, t('client_sees')),
+          h('button', { class: 'btn ghost small', type: 'button', text: '×', 'aria-label': t('remove'), onclick: function () { S.profile_fields.splice(i, 1); drawFields(); } })));
+      });
+    }
+    drawFields();
+    var addF = h('button', { class: 'btn ghost small', type: 'button', text: t('add_field'), onclick: function () { S.profile_fields.push({ key: '', label: '', required: false, client_visible: false }); drawFields(); } });
+    var btn = h('button', { class: 'btn', type: 'button', text: t('save') });
+    btn.addEventListener('click', SV.run(btn, function () {
+      if (!f.name.value.trim()) { SV.toast(t('name_required')); return; }
+      var keys = {}, bad = null;
+      S.profile_fields.forEach(function (x) { if (!/^[a-z][a-z0-9_]*$/.test(x.key || '')) bad = bad || t('bad_key'); if (keys[x.key]) bad = bad || t('dup_key'); keys[x.key] = 1; if (!x.label) bad = bad || t('label_required'); });
+      if (!keys.name) bad = bad || t('need_name_field');
+      if (bad) { SV.toast(bad); return; }
+      if (!/\{code\}/.test(f.naming.value)) { SV.toast(t('naming_needs_code')); return; }
+      S.audio = { format: 'wav', sample_rate: +f.rate.value, channels: 1, min_seconds: +f.min.value, max_seconds: +f.max.value, processing: f.proc.checked };
+      S.assignment_mode = f.mode.value; S.client_review_enabled = f.review.checked; S.naming = f.naming.value.trim();
+      S.consent_version = f.cver.value.trim() || '1'; S.consent_text = f.ctext.value.trim();
+      var upd = { name: f.name.value.trim(), language: f.language.value.trim() || null, dialect: f.dialect.value.trim() || null,
+        target_participants: f.target.value ? +f.target.value : null, sentences_per_participant: f.per.value ? +f.per.value : null,
+        deadline: f.dl.value || null, status: f.status.value, settings: S };
+      return ok(sb().from('projects').update(upd).eq('id', p.id)).then(function () { SV.toast(t('saved')); });
+    }));
+    var el = h('div', { style: 'max-width:46rem' },
+      h('div', { class: 'card' }, h('h3', { text: t('set_general') }), SV.field(t('project_name'), f.name), SV.field(t('language'), f.language), SV.field(t('dialect'), f.dialect),
+        SV.field(t('target_participants'), f.target), SV.field(t('sentences_per_participant'), f.per, t('per_hint')), SV.field(t('deadline'), f.dl), SV.field(t('status'), f.status)),
+      h('div', { class: 'card' }, h('h3', { text: t('set_audio') }), SV.field(t('sample_rate'), f.rate), SV.field(t('min_seconds'), f.min), SV.field(t('max_seconds'), f.max),
+        h('label', { class: 'chk', style: 'margin-top:.8rem' }, f.proc, t('audio_processing')), h('div', { class: 'muted small', text: t('audio_processing_hint') })),
+      h('div', { class: 'card' }, h('h3', { text: t('set_assign') }), SV.field(t('assignment_mode'), f.mode, t('assignment_hint')),
+        SV.field(t('naming_rule'), f.naming, t('naming_hint')),
+        h('label', { class: 'chk', style: 'margin-top:.8rem' }, f.review, t('client_review'))),
+      h('div', { class: 'card' }, h('h3', { text: t('set_fields') }), h('p', { class: 'muted small', text: t('fields_hint') }), fieldsBox, addF),
+      h('div', { class: 'card' }, h('h3', { text: t('set_consent') }), SV.field(t('consent_version'), f.cver), SV.field(t('consent_text'), f.ctext)),
+      btn);
+    SV.clear(body).appendChild(el);
+    return Promise.resolve();
+  };
+
+  // ---------- team ----------
+  SV.views.team = function (ctx) {
+    return Promise.all([
+      ok(sb().from('profiles').select('id,email,staff_role,created_at').not('staff_role', 'is', null)),
+      ok(sb().from('staff_invites').select('*'))
+    ]).then(function (r) {
+      var staff = r[0], inv = r[1], active = {}; staff.forEach(function (x) { active[x.email] = 1; });
+      var email = h('input', { type: 'email', dir: 'ltr', placeholder: 'name@example.com' });
+      var btn = h('button', { class: 'btn', type: 'button', text: t('add') });
+      btn.addEventListener('click', SV.run(btn, function () {
+        var e = email.value.trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) { SV.toast(t('bad_email')); return; }
+        return ok(sb().from('staff_invites').upsert({ email: e, org_id: SV.profile.org_id, staff_role: 'reviewer' }, { onConflict: 'email', ignoreDuplicates: true }))
+          .then(function () { SV.go(location.hash); });
+      }));
+      var rows = staff.map(function (s) { return [h('span', { class: 'ltr', text: s.email }), SV.chip('', t('role_' + s.staff_role)), SV.chip('ok', t('st_active')), '']; });
+      inv.forEach(function (i) {
+        if (active[i.email]) return;
+        var del = h('button', { class: 'btn ghost small', type: 'button', text: t('remove') });
+        del.addEventListener('click', SV.run(del, function () { return ok(sb().from('staff_invites').delete().eq('email', i.email)).then(function () { SV.go(location.hash); }); }));
+        rows.push([h('span', { class: 'ltr', text: i.email }), SV.chip('', t('role_' + i.staff_role)), SV.chip('warn', t('st_invited')), i.staff_role === 'owner' ? '' : del]);
+      });
+      ctx.set(h('div', null, h('h1', { text: t('nav_team') }),
+        h('div', { class: 'card', style: 'max-width:34rem' }, h('h3', { text: t('add_reviewer') }), h('p', { class: 'muted small', text: t('add_reviewer_hint') }), email, h('div', { style: 'margin-top:.8rem' }, btn)),
+        SV.table([t('email'), t('role'), t('status'), ''], rows)));
+    });
+  };
+})();

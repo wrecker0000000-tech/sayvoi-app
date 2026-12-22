@@ -1,0 +1,168 @@
+/* App start: sign-in with an email code, routing, home screen */
+(function () {
+  var SV = window.SV, h = SV.h, t = SV.t;
+  SV.views = SV.views || {};
+  SV.nav = 0;
+
+  var cfg = window.SV_CONFIG;
+  SV.sb = window.supabase.createClient(cfg.url, cfg.key, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+  });
+  var sb = SV.sb;
+
+  SV.isStaff = function () { return !!(SV.profile && SV.profile.staff_role); };
+  SV.isOwner = function () { return !!(SV.profile && SV.profile.staff_role === 'owner'); };
+
+  // ---- page chrome ----
+  function chrome() {
+    var top = SV.$('top');
+    top.hidden = !SV.user;
+    SV.$('langbtn').textContent = SV.lang === 'ar' ? 'English' : 'العربية';
+    SV.$('outbtn').textContent = t('sign_out');
+    SV.$('who').textContent = SV.user ? SV.user.email : '';
+    var nav = SV.clear(SV.$('topnav')), here = location.hash || '#/';
+    if (!SV.user) return;
+    var items = [['#/', t('nav_home')]];
+    if (SV.isOwner()) items.push(['#/team', t('nav_team')]);
+    items.forEach(function (it) {
+      var on = it[0] === '#/' ? here === '#/' || here === '' : here.indexOf(it[0]) === 0;
+      nav.appendChild(h('a', { href: it[0], class: on ? 'on' : '' , text: it[1] }));
+    });
+  }
+  SV.setLang = function (l) {
+    SV.lang = l;
+    try { localStorage.setItem('sv_lang', l); } catch (e) { /* ignore */ }
+    document.documentElement.lang = l; document.documentElement.dir = l === 'ar' ? 'rtl' : 'ltr';
+    chrome(); if (SV.started) route();
+  };
+  SV.$('langbtn').addEventListener('click', function () { SV.setLang(SV.lang === 'ar' ? 'en' : 'ar'); });
+  SV.$('outbtn').addEventListener('click', function () {
+    sb.auth.signOut().then(function () { SV.user = null; SV.profile = null; location.hash = '#/'; boot(); });
+  });
+
+  // ---- sign in ----
+  function showLogin(prefillEmail, step) {
+    chrome();
+    var email = h('input', { type: 'email', id: 'em', autocomplete: 'email', inputmode: 'email', dir: 'ltr', value: prefillEmail || '', placeholder: 'name@example.com' });
+    var code = h('input', { type: 'text', id: 'otp', class: 'code-in', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 10, placeholder: '••••••' });
+    var box = h('div', { class: 'card login' });
+    var sendBtn = h('button', { class: 'btn', type: 'submit', text: t('send_code') });
+    var verBtn = h('button', { class: 'btn', type: 'submit', text: t('verify') });
+
+    function sendCode() {
+      var e = email.value.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) { SV.toast(t('bad_email')); return Promise.resolve(); }
+      return SV.ok(sb.auth.signInWithOtp({ email: e, options: { shouldCreateUser: true } })).then(function () {
+        showLogin(e, 2);
+      });
+    }
+    var f1 = h('form', { novalidate: true, onsubmit: SV.run(sendBtn, sendCode) },
+      h('h1', { text: t('login_title') }), h('p', { class: 'muted', text: t('login_intro') }),
+      SV.field(t('email'), email), h('div', { style: 'margin-top:1rem' }, sendBtn));
+    var f2 = h('form', { novalidate: true, onsubmit: SV.run(verBtn, function () {
+        var tok = code.value.replace(/\s+/g, '');
+        if (tok.length < 6) { SV.toast(t('bad_code')); return Promise.resolve(); }
+        return SV.ok(sb.auth.verifyOtp({ email: prefillEmail, token: tok, type: 'email' })).then(function () { return boot(); });
+      }) },
+      h('h1', { text: t('code_title') }), h('p', { class: 'muted', text: t('code_intro', { email: prefillEmail }) }),
+      h('div', { class: 'ltr' }, code), h('div', { style: 'margin-top:1rem' }, verBtn),
+      h('p', null, h('button', { class: 'btn ghost small', type: 'button', onclick: function () { showLogin(prefillEmail, 1); }, text: t('change_email') })));
+    box.appendChild(step === 2 ? f2 : f1);
+    SV.clear(SV.$('main')).appendChild(box);
+    (step === 2 ? code : email).focus();
+  }
+
+  // ---- routing ----
+  function parse() {
+    var p = (location.hash || '#/').replace(/^#\/?/, '').split('/').filter(Boolean);
+    return p;
+  }
+  SV.go = function (hash) { if (location.hash === hash) route(); else location.hash = hash; };
+
+  function route() {
+    if (!SV.user) return;
+    chrome();
+    var p = parse(), tok = ++SV.nav, main = SV.$('main');
+    var ctx = { tok: tok, set: function (node) { if (SV.nav === tok) { SV.clear(main).appendChild(node); window.scrollTo(0, 0); } }, live: function () { return SV.nav === tok; } };
+    SV.clear(main).appendChild(h('p', { class: 'muted center', style: 'margin-top:3rem', text: '…' }));
+    var v;
+    if (p[0] === 'p' && p[1] && SV.isStaff()) v = SV.views.project(ctx, p[1], p[2] || 'overview');
+    else if (p[0] === 'new' && SV.isOwner()) v = SV.views.newProject(ctx);
+    else if (p[0] === 'team' && SV.isOwner()) v = SV.views.team(ctx);
+    else if (p[0] === 'm' && p[1]) v = SV.views.member(ctx, p[1]);
+    else v = home(ctx);
+    Promise.resolve(v).catch(function (e) {
+      console.error(e);
+      ctx.set(h('div', { class: 'card' }, SV.msg('bad', SV.errText(e)), h('a', { href: '#/', text: t('nav_home') })));
+    });
+  }
+  window.addEventListener('hashchange', route);
+
+  // ---- home ----
+  function home(ctx) {
+    var wrap = h('div');
+    var staff = SV.isStaff();
+    var jobs = [];
+    if (staff) {
+      jobs.push(SV.ok(sb.from('projects').select('*').order('created_at', { ascending: false })).then(function (list) {
+        var head = h('div', { class: 'row between' }, h('h1', { text: t('projects') }),
+          SV.isOwner() ? h('a', { class: 'btn', href: '#/new', text: t('new_project') }) : null);
+        wrap.appendChild(head);
+        if (!list.length) wrap.appendChild(h('p', { class: 'muted', text: t('no_projects') }));
+        var grid = h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fill,minmax(260px,1fr))' });
+        list.forEach(function (p) {
+          var stats = h('div', { class: 'muted small', text: '…' });
+          SV.ok(sb.rpc('project_summary', { p_project: p.id })).then(function (s) {
+            stats.textContent = t('sum_line', { a: s.signed, b: s.participants, c: s.accepted, d: s.recordings });
+          }).catch(function () { stats.textContent = ''; });
+          grid.appendChild(h('a', { href: '#/p/' + p.id, class: 'card', style: 'text-decoration:none;color:inherit;margin:0' },
+            h('div', { class: 'row between' }, h('b', { text: p.name }), SV.statusChip(p.status)),
+            h('div', { class: 'muted small', text: [p.language, p.dialect].filter(Boolean).join(' · ') }), stats));
+        });
+        wrap.appendChild(grid);
+      }));
+    }
+    var mem = SV.ok(sb.from('project_members').select('*').eq('user_id', SV.user.id)).then(function (rows) {
+      if (!rows.length) return;
+      var ids = rows.map(function (r) { return r.project_id; });
+      return SV.ok(sb.from('projects').select('id,name,status,language,dialect').in('id', ids)).then(function (ps) {
+        var byId = {}; ps.forEach(function (p) { byId[p.id] = p; });
+        wrap.appendChild(h('h2', { text: t('my_projects') }));
+        rows.forEach(function (m) {
+          var p = byId[m.project_id]; if (!p) return;
+          wrap.appendChild(h('a', { href: '#/m/' + m.id, class: 'card', style: 'display:block;text-decoration:none;color:inherit' },
+            h('div', { class: 'row between' }, h('b', { text: p.name }), h('span', null, SV.chip('', t('role_' + m.role)), ' ', SV.statusChip(p.status))),
+            m.code ? h('div', { class: 'muted small ltr', text: m.code }) : null));
+        });
+        wrap._hasMem = true;
+      });
+    });
+    jobs.push(mem);
+    return Promise.all(jobs).then(function () {
+      if (!staff && !wrap._hasMem) {
+        wrap.appendChild(h('div', { class: 'card' }, h('h1', { text: t('nothing_title') }), h('p', { text: t('nothing_body', { email: SV.user.email }) })));
+      }
+      ctx.set(wrap);
+    });
+  }
+
+  // ---- start ----
+  function boot() {
+    return sb.auth.getSession().then(function (r) {
+      var s = r.data && r.data.session;
+      if (!s) { SV.user = null; SV.profile = null; showLogin(); SV.started = true; return; }
+      SV.user = s.user;
+      return sb.from('profiles').select('*').eq('id', s.user.id).maybeSingle().then(function (pr) {
+        SV.profile = pr.data || null; SV.started = true; chrome(); route();
+      });
+    }).catch(function (e) {
+      console.error(e);
+      SV.clear(SV.$('main')).appendChild(h('div', { class: 'card login' }, SV.msg('bad', SV.errText(e))));
+    });
+  }
+
+  var saved = null;
+  try { saved = localStorage.getItem('sv_lang'); } catch (e) { /* ignore */ }
+  SV.setLang(saved || ((navigator.language || '').slice(0, 2) === 'ar' ? 'ar' : 'en'));
+  boot();
+})();
