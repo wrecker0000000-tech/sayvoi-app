@@ -52,6 +52,7 @@
       var parts = [], cur = [];
       groups.forEach(function (g) { if (cur.length && cur.length + g.rows.length > partSize) { parts.push(cur); cur = []; } cur = cur.concat(g.rows); });
       if (cur.length) parts.push(cur);
+      if (opts.each) parts = groups.map(function (g) { return g.rows; });
 
       var fields = visibleFields(p, asClient);
       var cols = ['delivery', 'code', 'name'].concat(fields.map(function (f) { return f.label || f.key; }), ['position', 'sentence', 'file', 'duration_s', 'sample_rate', 'format']);
@@ -86,7 +87,7 @@
             say(t('dl_zipping', { part: pi + 1, parts: total }));
             return SV.zip(files);
           }).then(function (blob) {
-            SV.download(blob, total > 1 ? base + '-part-' + (pi + 1) + '-of-' + total + '.zip' : base + '.zip');
+            SV.download(blob, opts.each ? base + '-' + (part[0].code || (pi + 1)) + '.zip' : total > 1 ? base + '-part-' + (pi + 1) + '-of-' + total + '.zip' : base + '.zip');
             return new Promise(function (res) { setTimeout(res, 600); });
           });
         });
@@ -112,14 +113,16 @@
     var status = h('div', { class: 'muted small', style: 'margin-top:.4rem' });
     var size = h('input', { type: 'number', min: 20, value: 300, style: 'width:6.5rem' });
     var asClient = h('input', { type: 'checkbox', checked: true });
+    var each = h('input', { type: 'checkbox', id: 'dl-each-' + d.id });
     var zipBtn = h('button', { class: 'btn small', type: 'button', text: t('dl_zip') });
     zipBtn.addEventListener('click', SV.run(zipBtn, function () {
-      return SV.downloadDelivery(d, p, { asClient: staff ? asClient.checked : true, partSize: size.value }, function (m) { status.textContent = m; });
+      return SV.downloadDelivery(d, p, { asClient: staff ? asClient.checked : true, partSize: size.value, each: each.checked }, function (m) { status.textContent = m; });
     }));
     var shBtn = h('button', { class: 'btn ghost small', type: 'button', text: t('dl_sheet') });
     shBtn.addEventListener('click', SV.run(shBtn, function () { return SV.downloadSheet(d, p, staff ? asClient.checked : true); }));
     return h('div', null,
       h('div', { class: 'row' }, zipBtn, shBtn,
+        h('label', { class: 'chk small', style: 'margin:0' }, each, t('dl_each')),
         h('label', { class: 'chk small', style: 'margin:0' }, t('part_size') + ' ', size),
         staff ? h('label', { class: 'chk small', style: 'margin:0' }, asClient, t('as_client')) : null),
       status);
