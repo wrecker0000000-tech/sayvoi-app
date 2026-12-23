@@ -31,24 +31,33 @@
 
   // ---------- profile and consent ----------
   function onboarding(ctx, m, p) {
-    var S = p.settings || {}, fields = S.profile_fields || [], inputs = {};
+    var S = p.settings || {}, fields = S.profile_fields || [], inputs = {}, group = (S.pool_group || '').trim();
+    // saved details of this participant for the project's group (if the team uses a group)
+    if (group && !m._poolLoaded) {
+      return ok(sb().rpc('pool_get', { p_group: group })).catch(function () { return {}; }).then(function (d) { m._pool = d || {}; m._poolLoaded = true; return onboarding(ctx, m, p); });
+    }
+    var saved = m._pool || {}, hasSaved = Object.keys(saved).length > 0;
     var shared = fields.filter(function (f) { return f.client_visible; }).map(function (f) { return f.label; });
     var form = h('form', { class: 'card', novalidate: true, style: 'max-width:36rem;margin-inline:auto' });
     form.appendChild(h('h1', { text: p.name }));
     form.appendChild(h('p', { class: 'muted', text: t('onb_intro') }));
+    if (hasSaved) form.appendChild(SV.msg('ok', t('onb_prefilled')));
     fields.forEach(function (f) {
       var inp;
       if (f.key === 'gender') inp = h('select', null, h('option', { value: '', text: '—' }), ['male', 'female', 'other'].map(function (g) { return h('option', { value: g, text: t('g_' + g) }); }));
       else if (f.key === 'age') inp = h('input', { type: 'number', min: 18, max: 99, inputmode: 'numeric' });
       else inp = h('input', { type: 'text', maxlength: 120 });
       inputs[f.key] = inp;
+      if (saved[f.key] != null) { try { inp.value = String(saved[f.key]); } catch (e) { /* ignore */ } }
       form.appendChild(SV.field(f.label + (f.required ? ' *' : ''), inp));
     });
     form.appendChild(h('h3', { text: t('consent') }));
     form.appendChild(h('div', { class: 'msg', style: 'white-space:pre-wrap;max-height:14rem;overflow:auto', dir: 'auto', text: S.consent_text || '' }));
     if (shared.length) form.appendChild(h('p', { class: 'muted small', text: t('onb_shared', { list: shared.join(', ') }) }));
+    var keep = h('input', { type: 'checkbox', id: 'poolkeep', checked: true });
     var agree = h('input', { type: 'checkbox' }), sig = h('input', { type: 'text', maxlength: 120 });
     form.appendChild(h('label', { class: 'chk', style: 'margin-top:.8rem' }, agree, t('agree')));
+    if (group) form.appendChild(h('label', { class: 'chk', style: 'margin-top:.5rem' }, keep, t('pool_keep')));
     form.appendChild(SV.field(t('signature'), sig, t('signature_hint')));
     var btn = h('button', { class: 'btn', type: 'submit', text: t('continue') });
     form.appendChild(h('div', { style: 'margin-top:1rem' }, btn));
@@ -62,7 +71,9 @@
       if (missing) { SV.toast(t('fill_required')); return; }
       if (prof.age != null && prof.age < 18) { SV.toast(t('age_18')); return; }
       if (!agree.checked || !sig.value.trim()) { SV.toast(t('need_consent')); return; }
-      return ok(sb().rpc('submit_profile', { p_member: m.id, p_profile: prof, p_signature: sig.value.trim(), p_agree: true })).then(function () { SV.go('#/m/' + m.id); });
+      return ok(sb().rpc('submit_profile', { p_member: m.id, p_profile: prof, p_signature: sig.value.trim(), p_agree: true })).then(function () {
+        if (group && keep.checked) return ok(sb().rpc('pool_save', { p_group: group, p_data: prof })).catch(function () { /* saving to the pool must never block the participant */ });
+      }).then(function () { SV.go('#/m/' + m.id); });
     }));
     ctx.set(form);
     return Promise.resolve();

@@ -385,6 +385,7 @@
       review: h('input', { type: 'checkbox', checked: !!S.client_review_enabled }),
       speed: h('input', { type: 'checkbox', checked: !!S.sentence_speed }),
       fstart: h('input', { type: 'number', min: 0, step: 1, value: S.file_start || 1, dir: 'ltr' }),
+      pool: h('input', { type: 'text', maxlength: 60, value: S.pool_group || '', placeholder: 'Arabic' }),
       naming: h('input', { type: 'text', value: S.naming || '{code}_{position}', dir: 'ltr' }),
       cver: h('input', { type: 'text', value: S.consent_version || '1', dir: 'ltr' }),
       ctext: h('textarea', { style: 'min-height:9rem' })
@@ -419,7 +420,7 @@
       if (f.fstart.value !== '' && !(+f.fstart.value >= 0)) { SV.toast(t('file_start_bad')); return; }
       S.file_start = f.fstart.value === '' ? 1 : Math.floor(+f.fstart.value);
       S.audio = { format: 'wav', sample_rate: +f.rate.value, bit_depth: +f.bits.value, channels: 1, min_seconds: +f.min.value, max_seconds: +f.max.value, processing: f.proc.checked };
-      S.assignment_mode = f.mode.value; S.client_review_enabled = f.review.checked; S.sentence_speed = f.speed.checked; S.naming = f.naming.value.trim();
+      S.pool_group = f.pool.value.trim(); S.assignment_mode = f.mode.value; S.client_review_enabled = f.review.checked; S.sentence_speed = f.speed.checked; S.naming = f.naming.value.trim();
       S.consent_version = f.cver.value.trim() || '1'; S.consent_text = f.ctext.value.trim();
       var upd = { name: f.name.value.trim(), language: f.language.value.trim() || null, dialect: f.dialect.value.trim() || null,
         target_participants: f.target.value ? +f.target.value : null, sentences_per_participant: f.per.value ? +f.per.value : null,
@@ -433,6 +434,7 @@
       h('div', { class: 'card' }, h('h3', { text: t('set_audio') }), SV.field(t('sample_rate'), f.rate), SV.field(t('bit_depth'), f.bits, t('bit_depth_hint')), SV.field(t('min_seconds'), f.min), SV.field(t('max_seconds'), f.max),
         h('label', { class: 'chk', style: 'margin-top:.8rem' }, f.proc, t('audio_processing')), h('div', { class: 'muted small', text: t('audio_processing_hint') })),
       h('div', { class: 'card' }, h('h3', { text: t('set_assign') }), SV.field(t('assignment_mode'), f.mode, t('assignment_hint')),
+        SV.field(t('pool_setting'), f.pool, t('pool_setting_hint')),
         SV.field(t('naming_rule'), f.naming, t('naming_hint')), SV.field(t('file_start'), f.fstart, t('file_start_hint')),
         h('label', { class: 'chk', style: 'margin-top:.8rem' }, f.review, t('client_review')),
         h('label', { class: 'chk', style: 'margin-top:.8rem' }, f.speed, t('sentence_speed')), h('div', { class: 'muted small', text: t('sentence_speed_hint') })),
@@ -441,6 +443,77 @@
       btn);
     SV.clear(body).appendChild(el);
     return Promise.resolve();
+  };
+
+  // ---------- participant pool (owner) ----------
+  SV.views.pool = function (ctx) {
+    return Promise.all([ok(sb().rpc('pool_groups')), ok(sb().from('projects').select('id,name').order('created_at', { ascending: false }))]).then(function (r) {
+      var groups = r[0] || [], projects = r[1] || [];
+      var gsel = h('select', { id: 'poolgroup' }, groups.map(function (g) { return h('option', { value: g.grp, text: g.grp + ' (' + g.n + ')' }); }));
+      var holder = h('div'), q = h('input', { type: 'search', placeholder: t('pool_search_ph'), id: 'poolq' });
+      var psel = h('select', { id: 'poolproj' }, projects.map(function (x) { return h('option', { value: x.id, text: x.name }); }));
+      var addBtn = h('button', { class: 'btn', type: 'button', text: t('pool_add') });
+      var rows = [], chosen = {}, selects = {}, filtered = [];
+
+      function shown() {
+        var needle = q.value.trim().toLowerCase();
+        return rows.filter(function (x) {
+          if (needle && (x.email + ' ' + JSON.stringify(x.data)).toLowerCase().indexOf(needle) < 0) return false;
+          return Object.keys(selects).every(function (k) { var v = selects[k].value; return !v || String(x.data[k]) === v; });
+        });
+      }
+      function draw() {
+        filtered = shown();
+        var keys = [], seen = {};
+        rows.forEach(function (x) { Object.keys(x.data || {}).forEach(function (k) { if (!seen[k]) { seen[k] = 1; keys.push(k); } }); });
+        keys = keys.slice(0, 8);
+        var all = h('input', { type: 'checkbox', 'aria-label': t('pool_select_all') });
+        all.checked = filtered.length > 0 && filtered.every(function (x) { return chosen[x.email]; });
+        all.addEventListener('change', function () { filtered.forEach(function (x) { if (all.checked) chosen[x.email] = 1; else delete chosen[x.email]; }); draw(); });
+        var table = SV.table(['', t('email')].concat(keys), filtered.slice(0, 300).map(function (x) {
+          var cb = h('input', { type: 'checkbox', 'aria-label': x.email }); cb.checked = !!chosen[x.email];
+          cb.addEventListener('change', function () { if (cb.checked) chosen[x.email] = 1; else delete chosen[x.email]; count.textContent = t('pool_chosen', { n: Object.keys(chosen).length }); });
+          return [cb, h('span', { class: 'ltr', text: x.email })].concat(keys.map(function (k) { return x.data[k] == null ? '' : String(x.data[k]); }));
+        }));
+        SV.clear(holder).appendChild(h('div', null, h('p', { class: 'muted small', text: t('pool_shown', { a: filtered.length, b: rows.length }) + (filtered.length > 300 ? ' ' + t('pool_first300') : '') }), h('label', { class: 'chk', style: 'margin:.4rem 0' }, all, t('pool_select_all')), table));
+        count.textContent = t('pool_chosen', { n: Object.keys(chosen).length });
+      }
+      var count = h('span', { class: 'muted small', id: 'poolcount' });
+      var filterBox = h('div', { class: 'row' });
+      function load() {
+        chosen = {}; selects = {}; SV.clear(filterBox);
+        if (!gsel.value) { SV.clear(holder).appendChild(h('p', { class: 'muted', text: t('pool_empty') })); return Promise.resolve(); }
+        return ok(sb().rpc('pool_search', { p_group: gsel.value, p_limit: 2000, p_offset: 0 })).then(function (res) {
+          rows = (res && res.rows) || [];
+          var vals = {};
+          rows.forEach(function (x) { Object.keys(x.data || {}).forEach(function (k) { if (k === 'name') return; (vals[k] = vals[k] || {})[String(x.data[k])] = 1; }); });
+          Object.keys(vals).forEach(function (k) {
+            var list = Object.keys(vals[k]).sort(); if (list.length < 2 || list.length > 12) return;
+            var sel = h('select', { 'aria-label': k }, [h('option', { value: '', text: k + ': ' + t('pool_any') })].concat(list.map(function (v) { return h('option', { value: v, text: v }); })));
+            sel.addEventListener('change', draw); selects[k] = sel; filterBox.appendChild(sel);
+          });
+          draw();
+          if (res && res.total > rows.length) holder.appendChild(h('p', { class: 'muted small', text: t('pool_more', { n: res.total }) }));
+        });
+      }
+      gsel.addEventListener('change', load); q.addEventListener('input', draw);
+      addBtn.addEventListener('click', SV.run(addBtn, function () {
+        var emails = Object.keys(chosen); if (!emails.length) { SV.toast(t('pool_none_chosen')); return; }
+        if (!psel.value) { SV.toast(t('empty')); return; }
+        var batch = emails.map(function (e) { return { project_id: psel.value, email: e, role: 'participant' }; });
+        return inChunks(batch, 200).reduce(function (pr, ch) {
+          return pr.then(function (n) { return ok(sb().from('project_members').upsert(ch, { onConflict: 'project_id,email', ignoreDuplicates: true }).select('id')).then(function (d) { return n + d.length; }); });
+        }, Promise.resolve(0)).then(function (n) { SV.toast(t('added_n', { n: n, skipped: batch.length - n })); chosen = {}; draw(); });
+      }));
+      var el = h('div', null, h('h1', { text: t('pool_title') }), h('p', { class: 'muted', text: t('pool_intro') }),
+        groups.length ? h('div', null,
+          h('div', { class: 'card' }, SV.field(t('pool_group'), gsel), SV.field(t('pool_search'), q), filterBox),
+          holder,
+          h('div', { class: 'card', style: 'margin-top:1rem' }, h('h3', { text: t('pool_add_title') }), SV.field(t('pool_project'), psel), h('div', { class: 'row', style: 'margin-top:.8rem' }, addBtn, count)))
+        : h('div', { class: 'card' }, h('p', { text: t('pool_empty') })));
+      ctx.set(el);
+      return groups.length ? load() : null;
+    });
   };
 
   // ---------- team ----------

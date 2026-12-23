@@ -23,7 +23,7 @@
     var nav = SV.clear(SV.$('topnav')), here = location.hash || '#/';
     if (!SV.user) return;
     var items = [['#/', t('nav_home')]];
-    if (SV.isOwner()) items.push(['#/team', t('nav_team')]);
+    if (SV.isOwner()) { items.push(['#/pool', t('nav_pool')]); items.push(['#/team', t('nav_team')]); }
     items.forEach(function (it) {
       var on = it[0] === '#/' ? here === '#/' || here === '' : here.indexOf(it[0]) === 0;
       nav.appendChild(h('a', { href: it[0], class: on ? 'on' : '' , text: it[1] }));
@@ -41,24 +41,48 @@
   });
 
   // ---- sign in ----
+  // Everyone signs in with email + password. The e-mailed code is only for the first time
+  // (creating the password) and for "forgot password".
   function showLogin(prefillEmail, step) {
     chrome();
+    var main = SV.$('main');
+    if (step === 'otp' || step === 2) return showCode(prefillEmail, step === 2);
+    var email = h('input', { type: 'email', id: 'em', autocomplete: 'email', inputmode: 'email', dir: 'ltr', value: prefillEmail || '', placeholder: 'name@example.com' });
+    var pw = h('input', { type: 'password', id: 'pw', autocomplete: 'current-password', dir: 'ltr' });
+    var btn = h('button', { class: 'btn', type: 'submit', text: t('sign_in') });
+    var form = h('form', { class: 'card login', novalidate: true, onsubmit: SV.run(btn, function () {
+      var e = email.value.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) { SV.toast(t('bad_email')); return Promise.resolve(); }
+      if (!pw.value) { SV.toast(t('pw_needed')); return Promise.resolve(); }
+      return sb.auth.signInWithPassword({ email: e, password: pw.value }).then(function (r) {
+        if (r.error) { SV.toast(/invalid login/i.test(r.error.message || '') ? t('bad_login') : SV.errText(r.error)); return; }
+        return boot();
+      });
+    }) },
+      h('h1', { text: t('login_title') }), h('p', { class: 'muted', text: t('login_pw_intro' ) }),
+      SV.field(t('email'), email), SV.field(t('password'), pw),
+      h('div', { style: 'margin-top:1rem' }, btn),
+      h('p', null, h('button', { class: 'btn ghost small', id: 'firsttime', type: 'button', text: t('first_time_link'), onclick: function () { showLogin(email.value.trim().toLowerCase(), 'otp'); } })));
+    SV.clear(main).appendChild(form);
+    (prefillEmail ? pw : email).focus();
+  }
+
+  // step 1: ask for the e-mail and send the code; step 2 (isCode): enter the code
+  function showCode(prefillEmail, isCode) {
     var email = h('input', { type: 'email', id: 'em', autocomplete: 'email', inputmode: 'email', dir: 'ltr', value: prefillEmail || '', placeholder: 'name@example.com' });
     var code = h('input', { type: 'text', id: 'otp', class: 'code-in', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 10, placeholder: '••••••' });
     var box = h('div', { class: 'card login' });
     var sendBtn = h('button', { class: 'btn', type: 'submit', text: t('send_code') });
     var verBtn = h('button', { class: 'btn', type: 'submit', text: t('verify') });
-
+    var back = h('p', null, h('button', { class: 'btn ghost small', type: 'button', text: t('back_to_signin'), onclick: function () { showLogin(prefillEmail); } }));
     function sendCode() {
       var e = email.value.trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) { SV.toast(t('bad_email')); return Promise.resolve(); }
-      return SV.ok(sb.auth.signInWithOtp({ email: e, options: { shouldCreateUser: true } })).then(function () {
-        showLogin(e, 2);
-      });
+      return SV.ok(sb.auth.signInWithOtp({ email: e, options: { shouldCreateUser: true } })).then(function () { showCode(e, true); });
     }
     var f1 = h('form', { novalidate: true, onsubmit: SV.run(sendBtn, sendCode) },
-      h('h1', { text: t('login_title') }), h('p', { class: 'muted', text: t('login_intro') }),
-      SV.field(t('email'), email), h('div', { style: 'margin-top:1rem' }, sendBtn));
+      h('h1', { text: t('first_time_title') }), h('p', { class: 'muted', text: t('first_time_intro') }),
+      SV.field(t('email'), email), h('div', { style: 'margin-top:1rem' }, sendBtn), back);
     var f2 = h('form', { novalidate: true, onsubmit: SV.run(verBtn, function () {
         var tok = code.value.replace(/\s+/g, '');
         if (tok.length < 6) { SV.toast(t('bad_code')); return Promise.resolve(); }
@@ -66,10 +90,29 @@
       }) },
       h('h1', { text: t('code_title') }), h('p', { class: 'muted', text: t('code_intro', { email: prefillEmail }) }),
       h('div', { class: 'ltr' }, code), h('div', { style: 'margin-top:1rem' }, verBtn),
-      h('p', null, h('button', { class: 'btn ghost small', type: 'button', onclick: function () { showLogin(prefillEmail, 1); }, text: t('change_email') })));
-    box.appendChild(step === 2 ? f2 : f1);
+      h('p', null, h('button', { class: 'btn ghost small', type: 'button', onclick: function () { showCode(prefillEmail, false); }, text: t('change_email') })));
+    box.appendChild(isCode ? f2 : f1);
     SV.clear(SV.$('main')).appendChild(box);
-    (step === 2 ? code : email).focus();
+    (isCode ? code : email).focus();
+  }
+
+  // forced after the first code sign-in (or a reset): choose a password
+  function showSetPassword(user) {
+    chrome();
+    var pw = h('input', { type: 'password', id: 'newpw', autocomplete: 'new-password', dir: 'ltr' });
+    var pw2 = h('input', { type: 'password', id: 'newpw2', autocomplete: 'new-password', dir: 'ltr' });
+    var btn = h('button', { class: 'btn', type: 'submit', text: t('set_pw_save') });
+    var form = h('form', { class: 'card login', novalidate: true, onsubmit: SV.run(btn, function () {
+      if (pw.value.length < 8) { SV.toast(t('pw_short')); return Promise.resolve(); }
+      if (pw.value !== pw2.value) { SV.toast(t('pw_mismatch')); return Promise.resolve(); }
+      return SV.ok(sb.auth.updateUser({ password: pw.value, data: { has_password: true } })).then(function () { SV.toast(t('pw_saved')); return boot(); });
+    }) },
+      h('h1', { text: t('set_pw_title') }), h('p', { class: 'muted', text: t('set_pw_intro', { email: user.email }) }),
+      SV.field(t('password'), pw, t('pw_hint')), SV.field(t('password_confirm'), pw2),
+      h('div', { style: 'margin-top:1rem' }, btn),
+      h('p', null, h('button', { class: 'btn ghost small', type: 'button', text: t('sign_out'), onclick: function () { sb.auth.signOut().then(function () { boot(); }); } })));
+    SV.clear(SV.$('main')).appendChild(form);
+    pw.focus();
   }
 
   // ---- routing ----
@@ -89,6 +132,7 @@
     if (p[0] === 'p' && p[1] && SV.isStaff()) v = SV.views.project(ctx, p[1], p[2] || 'overview');
     else if (p[0] === 'new' && SV.isOwner()) v = SV.views.newProject(ctx);
     else if (p[0] === 'team' && SV.isOwner()) v = SV.views.team(ctx);
+    else if (p[0] === 'pool' && SV.isOwner()) v = SV.views.pool(ctx);
     else if (p[0] === 'm' && p[1]) v = SV.views.member(ctx, p[1]);
     else if (p[0] === 'join' && p[1]) v = SV.views.join(ctx, p[1]);
     else v = home(ctx);
@@ -166,6 +210,7 @@
     return sb.auth.getSession().then(function (r) {
       var s = r.data && r.data.session;
       if (!s) { SV.user = null; SV.profile = null; showLogin(); SV.started = true; return; }
+      if (!(s.user.user_metadata && s.user.user_metadata.has_password)) { SV.user = null; SV.profile = null; SV.started = true; showSetPassword(s.user); return; }
       SV.user = s.user;
       return sb.from('profiles').select('*').eq('id', s.user.id).maybeSingle().then(function (pr) {
         SV.profile = pr.data || null; SV.started = true; chrome(); route();

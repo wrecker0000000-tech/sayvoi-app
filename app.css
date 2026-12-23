@@ -5,6 +5,7 @@ html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif}
 a{color:var(--acc)}
 .muted{color:var(--muted)}.center{text-align:center}.small{font-size:.85rem}
+[hidden]{display:none!important}
 .top{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;padding:.6rem 1rem;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
 .brand{font-weight:800;font-size:1.15rem;text-decoration:none;background:linear-gradient(90deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent;line-height:1.3;padding-bottom:2px}
 .topnav{display:flex;gap:.25rem;flex-wrap:wrap;flex:1}
