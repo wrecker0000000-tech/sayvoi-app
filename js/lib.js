@@ -84,6 +84,24 @@
     if (input && /^(INPUT|SELECT|TEXTAREA)$/.test(input.tagName)) { if (!input.id) input.id = 'fld' + (++fieldSeq); lab.setAttribute('for', input.id); }
     return SV.h('div', null, lab, input, hint ? SV.h('div', { class: 'muted small', text: hint }) : null);
   };
+  // ---- reading speed per sentence (optional per project) ----
+  SV.SPEEDS = ['slow', 'normal', 'fast'];
+  SV.speedOn = function (p) { return !!(p && p.settings && p.settings.sentence_speed); };
+  SV.speedOf = function (p, pos) {
+    if (!SV.speedOn(p)) return '';
+    var v = (p.settings.speeds || {})[String(pos)];
+    return SV.SPEEDS.indexOf(v) >= 0 ? v : 'normal';
+  };
+  SV.speedWord = function (w) {
+    w = String(w || '').trim().toLowerCase();
+    var m = { slow: 'slow', normal: 'normal', fast: 'fast', 'بطيء': 'slow', 'عادي': 'normal', 'سريع': 'fast' };
+    return m[w] || '';
+  };
+  SV.speedChip = function (p, pos, long) {
+    var v = SV.speedOf(p, pos); if (!v) return null;
+    return SV.chip(v === 'normal' ? '' : 'warn', SV.t((long ? 'speed_say_' : 'speed_') + v));
+  };
+
   SV.slug = function (s) { return String(s == null ? '' : s).replace(/[^\w.\-\u0600-\u06FF]+/g, '_').replace(/^_+|_+$/g, ''); };
 
   // ---- file helpers ----

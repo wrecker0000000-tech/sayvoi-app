@@ -126,6 +126,8 @@
         if (!items.length) { stage.appendChild(h('div', { class: 'card' }, h('p', { text: t('no_sentences_yet') }))); return; }
         var it = items[cur], card = h('div', { class: 'card' });
         card.appendChild(h('div', { class: 'muted small center', text: t('sentence_n', { a: it.s.position, b: items.length }) }));
+        var spc = SV.speedChip(p, it.s.position, true);
+        if (spc) card.appendChild(h('div', { class: 'center', style: 'margin-top:.5rem' }, spc));
         card.appendChild(h('div', { class: 'sentence', dir: 'auto', text: it.s.text }));
         if (it.rec) {
           card.appendChild(h('div', { class: 'center' }, SV.statusChip(it.rec.status), it.rec.reason ? h('div', { class: 'msg bad', text: t('reason') + ': ' + it.rec.reason }) : null));

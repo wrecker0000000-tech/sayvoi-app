@@ -41,7 +41,7 @@
       if (!rows.length) throw new Error(t('delivery_empty'));
       var used = {};
       rows.forEach(function (r) {
-        var base = SV.fileName(naming, { code: r.code, position: r.position, take: r.take, project: SV.slug(p.name), delivery: r.delivery });
+        var base = SV.fileName(naming, { code: r.code, position: r.position, take: r.take, speed: SV.speedOf(p, r.position), project: SV.slug(p.name), delivery: r.delivery });
         var nm = base + '.' + (r.format || 'wav'), n = 1;
         while (used[nm.toLowerCase()]) { n++; nm = base + '_' + n + '.' + (r.format || 'wav'); }
         used[nm.toLowerCase()] = 1; r._file = nm;
@@ -55,11 +55,11 @@
       if (opts.each) parts = groups.map(function (g) { return g.rows; });
 
       var fields = visibleFields(p, asClient);
-      var cols = ['delivery', 'code', 'name'].concat(fields.map(function (f) { return f.label || f.key; }), ['position', 'sentence', 'file', 'duration_s', 'sample_rate', 'format']);
+      var cols = ['delivery', 'code', 'name'].concat(fields.map(function (f) { return f.label || f.key; }), ['position', 'sentence'].concat(SV.speedOn(p) ? ['speed'] : [], ['file', 'duration_s', 'sample_rate', 'format']));
       function sheetRows(rs) {
         return rs.map(function (r) {
           return [r.delivery, r.code, r.name].concat(fields.map(function (f) { return (r.fields || {})[f.key]; }),
-            [r.position, r.sentence, r._file, r.duration_ms == null ? '' : (r.duration_ms / 1000).toFixed(2), r.sample_rate, r.format]);
+            [r.position, r.sentence].concat(SV.speedOn(p) ? [SV.speedOf(p, r.position)] : [], [r._file, r.duration_ms == null ? '' : (r.duration_ms / 1000).toFixed(2), r.sample_rate, r.format]));
         });
       }
       function consentRows(rs) {
@@ -98,11 +98,11 @@
   SV.downloadSheet = function (d, p, asClient) {
     return SV.fetchAll(function () { return sb().rpc('delivery_sheet', { p_delivery: d.id, p_as_client: asClient !== false }); }).then(function (rows) {
       var fields = visibleFields(p, asClient !== false), naming = (p.settings && p.settings.naming) || '{code}_{position}';
-      var cols = ['delivery', 'code', 'name'].concat(fields.map(function (f) { return f.label || f.key; }), ['position', 'sentence', 'file', 'duration_s', 'sample_rate', 'format']);
+      var cols = ['delivery', 'code', 'name'].concat(fields.map(function (f) { return f.label || f.key; }), ['position', 'sentence'].concat(SV.speedOn(p) ? ['speed'] : [], ['file', 'duration_s', 'sample_rate', 'format']));
       var out = rows.map(function (r) {
         return [r.delivery, r.code, r.name].concat(fields.map(function (f) { return (r.fields || {})[f.key]; }),
-          [r.position, r.sentence, SV.fileName(naming, { code: r.code, position: r.position, take: r.take, project: SV.slug(p.name), delivery: r.delivery }) + '.' + (r.format || 'wav'),
-            r.duration_ms == null ? '' : (r.duration_ms / 1000).toFixed(2), r.sample_rate, r.format]);
+          [r.position, r.sentence].concat(SV.speedOn(p) ? [SV.speedOf(p, r.position)] : [], [SV.fileName(naming, { code: r.code, position: r.position, take: r.take, speed: SV.speedOf(p, r.position), project: SV.slug(p.name), delivery: r.delivery }) + '.' + (r.format || 'wav'),
+            r.duration_ms == null ? '' : (r.duration_ms / 1000).toFixed(2), r.sample_rate, r.format]));
       });
       SV.download(SV.csv(cols, out), 'delivery-' + SV.pad(d.number, 2) + '_data_sheet.csv');
     });

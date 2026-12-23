@@ -89,6 +89,38 @@
     });
   };
 
+  // ---------- reading speed helpers ----------
+  // read the newest settings, change the speeds map, save (never touches other settings)
+  function changeSpeeds(p, fn) {
+    return ok(sb().from('projects').select('settings').eq('id', p.id).single()).then(function (r) {
+      var S = r.settings || {};
+      S.speeds = fn(S.speeds || {});
+      return ok(sb().from('projects').update({ settings: S }).eq('id', p.id)).then(function () { p.settings = S; });
+    });
+  }
+  function speedSelect(p, pos) {
+    var sel = h('select', { 'aria-label': t('speed') }, SV.SPEEDS.map(function (v) { return h('option', { value: v, text: t('speed_' + v), selected: v === SV.speedOf(p, pos) }); }));
+    sel.addEventListener('change', function () {
+      changeSpeeds(p, function (m) { if (sel.value === 'normal') delete m[String(pos)]; else m[String(pos)] = sel.value; return m; })
+        .then(function () { SV.toast(t('saved')); }, function (e) { SV.toast(SV.errText ? SV.errText(e) : String(e.message || e)); });
+    });
+    return sel;
+  }
+  function speedBulk(p) {
+    var a = h('input', { type: 'number', min: 1, value: 1, style: 'width:6rem' }), b = h('input', { type: 'number', min: 1, value: 1, style: 'width:6rem' });
+    var sel = h('select', null, SV.SPEEDS.map(function (v) { return h('option', { value: v, text: t('speed_' + v) }); }));
+    var go = h('button', { class: 'btn ghost small', type: 'button', text: t('speed_apply') });
+    go.addEventListener('click', SV.run(go, function () {
+      var x = +a.value, y = +b.value; if (!(x >= 1) || !(y >= x)) { SV.toast(t('speed_range_bad')); return; }
+      return changeSpeeds(p, function (m) {
+        for (var i = x; i <= y; i++) { if (sel.value === 'normal') delete m[String(i)]; else m[String(i)] = sel.value; }
+        return m;
+      }).then(function () { SV.toast(t('saved')); SV.go('#/p/' + p.id + '/sentences'); });
+    }));
+    return h('div', { class: 'card' }, h('h3', { text: t('speed_bulk') }),
+      h('div', { class: 'row' }, SV.field(t('speed_from'), a), SV.field(t('speed_to'), b), SV.field(t('speed'), sel), go));
+  }
+
   // ---------- sentences ----------
   SV.tabs.sentences = function (body, p) {
     return Promise.all([
@@ -106,9 +138,17 @@
       var infoEl = h('div', { class: 'muted small' });
       function lines() {
         var seen = {}, out = [];
-        ta.value.split(/\r?\n/).forEach(function (l) { l = l.trim(); if (l && !seen[l]) { seen[l] = 1; out.push(l); } });
+        ta.value.split(/\r?\n/).forEach(function (l) {
+          l = l.trim(); var sp = '';
+          if (SV.speedOn(p)) {
+            var m = l.match(/^(.*?)\s*(?:\t|\|)\s*([^\t|]+)$/);
+            if (m && SV.speedWord(m[2])) { sp = SV.speedWord(m[2]); l = m[1].trim(); }
+          }
+          if (l && !seen[l]) { seen[l] = 1; out.push(l); speedOf[l] = sp; }
+        });
         return out;
       }
+      var speedOf = {};
       function info() { var L = lines(); infoEl.textContent = t('lines_found', { n: L.length }); }
       ta.addEventListener('input', info);
       var btn = h('button', { class: 'btn', type: 'button', text: t('save_sentences') });
@@ -120,18 +160,33 @@
         var start = Promise.resolve(0);
         if (rep) start = ok(sb().from('sentences').delete().eq('project_id', p.id)).then(function () { return 0; });
         else start = ok(sb().from('sentences').select('position').eq('project_id', p.id).order('position', { ascending: false }).limit(1)).then(function (x) { return x.length ? x[0].position : 0; });
+        var baseUsed = 0;
         return start.then(function (base) {
+          baseUsed = base;
           var rows = L.map(function (x, i) { return { project_id: p.id, position: base + i + 1, text: x }; });
           return inChunks(rows, 500).reduce(function (pr, ch) { return pr.then(function () { return ok(sb().from('sentences').insert(ch)); }); }, Promise.resolve());
+        }).then(function () {
+          // keep the speeds map in step with the sentence list
+          if (!rep && !SV.speedOn(p)) return;
+          return changeSpeeds(p, function (m) {
+            if (rep) m = {};
+            L.forEach(function (x, i) { if (speedOf[x] && speedOf[x] !== 'normal') m[String(baseUsed + i + 1)] = speedOf[x]; });
+            return m;
+          });
         }).then(function () { SV.toast(t('saved')); SV.go('#/p/' + p.id + '/sentences'); });
       }));
       var el = h('div', null,
         h('p', { class: 'muted', text: t('sentences_intro') }),
         locked ? h('div', { class: 'msg warn', text: t('sent_locked') }) : null,
-        h('div', { class: 'card' }, SV.field(t('sentences_one_per_line'), ta), h('div', { class: 'row', style: 'margin-top:.5rem' }, file), infoEl,
+        h('div', { class: 'card' }, SV.field(t('sentences_one_per_line'), ta), SV.speedOn(p) ? h('div', { class: 'muted small', text: t('speed_paste_hint') }) : null, h('div', { class: 'row', style: 'margin-top:.5rem' }, file), infoEl,
           SV.field(t('mode'), mode), h('div', { style: 'margin-top:1rem' }, btn)),
         h('h2', { text: t('current_sentences', { n: total }) }),
-        first.length ? SV.table(['#', t('sentence')], first.map(function (s) { return [String(s.position), h('span', { dir: 'auto', text: s.text })]; })) : h('p', { class: 'muted', text: t('empty') }),
+        SV.speedOn(p) ? speedBulk(p) : null,
+        first.length ? SV.table(SV.speedOn(p) ? ['#', t('sentence'), t('speed')] : ['#', t('sentence')], first.map(function (s) {
+          var row = [String(s.position), h('span', { dir: 'auto', text: s.text })];
+          if (SV.speedOn(p)) row.push(speedSelect(p, s.position));
+          return row;
+        })) : h('p', { class: 'muted', text: t('empty') }),
         total > first.length ? h('p', { class: 'muted small', text: t('showing_first', { n: first.length }) }) : null);
       SV.clear(body).appendChild(el);
     });
@@ -243,6 +298,8 @@
       el.appendChild(h('div', { class: 'row between' },
         h('div', null, h('b', { class: 'ltr', text: m.code || '' }), ' ', h('span', { class: 'muted small', text: '#' + (s.position || '') + ' · ' + SV.fmtSec(r.duration_ms) + ' · take ' + r.take })),
         h('div', null, SV.statusChip(r.status))));
+      var spc = SV.speedChip(p, s.position, false);
+      if (spc) el.appendChild(h('div', null, spc));
       el.appendChild(h('div', { dir: 'auto', style: 'margin:.5rem 0;font-size:1.1rem', text: s.text || '' }));
       el.appendChild(h('div', null, SV.issueChips(r.auto_check)));
       if (r.reason) el.appendChild(h('div', { class: 'muted small', text: t('reason') + ': ' + r.reason }));
@@ -327,6 +384,7 @@
       proc: h('input', { type: 'checkbox', checked: !!S.audio.processing }),
       mode: h('select', null, ['all', 'random', 'first'].map(function (s) { return h('option', { value: s, text: t('am_' + s), selected: s === (S.assignment_mode || 'all') }); })),
       review: h('input', { type: 'checkbox', checked: !!S.client_review_enabled }),
+      speed: h('input', { type: 'checkbox', checked: !!S.sentence_speed }),
       naming: h('input', { type: 'text', value: S.naming || '{code}_{position}', dir: 'ltr' }),
       cver: h('input', { type: 'text', value: S.consent_version || '1', dir: 'ltr' }),
       ctext: h('textarea', { style: 'min-height:9rem' })
@@ -356,7 +414,7 @@
       if (bad) { SV.toast(bad); return; }
       if (!/\{code\}/.test(f.naming.value)) { SV.toast(t('naming_needs_code')); return; }
       S.audio = { format: 'wav', sample_rate: +f.rate.value, bit_depth: +f.bits.value, channels: 1, min_seconds: +f.min.value, max_seconds: +f.max.value, processing: f.proc.checked };
-      S.assignment_mode = f.mode.value; S.client_review_enabled = f.review.checked; S.naming = f.naming.value.trim();
+      S.assignment_mode = f.mode.value; S.client_review_enabled = f.review.checked; S.sentence_speed = f.speed.checked; S.naming = f.naming.value.trim();
       S.consent_version = f.cver.value.trim() || '1'; S.consent_text = f.ctext.value.trim();
       var upd = { name: f.name.value.trim(), language: f.language.value.trim() || null, dialect: f.dialect.value.trim() || null,
         target_participants: f.target.value ? +f.target.value : null, sentences_per_participant: f.per.value ? +f.per.value : null,
@@ -371,7 +429,8 @@
         h('label', { class: 'chk', style: 'margin-top:.8rem' }, f.proc, t('audio_processing')), h('div', { class: 'muted small', text: t('audio_processing_hint') })),
       h('div', { class: 'card' }, h('h3', { text: t('set_assign') }), SV.field(t('assignment_mode'), f.mode, t('assignment_hint')),
         SV.field(t('naming_rule'), f.naming, t('naming_hint')),
-        h('label', { class: 'chk', style: 'margin-top:.8rem' }, f.review, t('client_review'))),
+        h('label', { class: 'chk', style: 'margin-top:.8rem' }, f.review, t('client_review')),
+        h('label', { class: 'chk', style: 'margin-top:.8rem' }, f.speed, t('sentence_speed')), h('div', { class: 'muted small', text: t('sentence_speed_hint') })),
       h('div', { class: 'card' }, h('h3', { text: t('set_fields') }), h('p', { class: 'muted small', text: t('fields_hint') }), fieldsBox, addF),
       h('div', { class: 'card' }, h('h3', { text: t('set_consent') }), SV.field(t('consent_version'), f.cver), SV.field(t('consent_text'), f.ctext)),
       btn);
