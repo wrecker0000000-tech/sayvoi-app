@@ -137,24 +137,23 @@
       var mode = h('select', null, h('option', { value: 'append', text: t('mode_append') }), locked ? null : h('option', { value: 'replace', text: t('mode_replace') }));
       var infoEl = h('div', { class: 'muted small' });
       function lines() {
-        var seen = {}, out = [];
+        var out = [];
         ta.value.split(/\r?\n/).forEach(function (l) {
           l = l.trim(); var sp = '';
           if (SV.speedOn(p)) {
             var m = l.match(/^(.*?)\s*(?:\t|\|)\s*([^\t|]+)$/);
             if (m && SV.speedWord(m[2])) { sp = SV.speedWord(m[2]); l = m[1].trim(); }
           }
-          if (l && !seen[l]) { seen[l] = 1; out.push(l); speedOf[l] = sp; }
+          if (l) out.push({ text: l, speed: sp });
         });
         return out;
       }
-      var speedOf = {};
       function info() { var L = lines(); infoEl.textContent = t('lines_found', { n: L.length }); }
       ta.addEventListener('input', info);
       var btn = h('button', { class: 'btn', type: 'button', text: t('save_sentences') });
       btn.addEventListener('click', SV.run(btn, function () {
         var L = lines(); if (!L.length) { SV.toast(t('empty')); return; }
-        if (L.some(function (x) { return x.length > 500; })) { SV.toast(t('too_long_line')); return; }
+        if (L.some(function (x) { return x.text.length > 500; })) { SV.toast(t('too_long_line')); return; }
         var rep = mode.value === 'replace';
         if (!confirm(t(rep ? 'confirm_replace' : 'confirm_append', { n: L.length }))) return;
         var start = Promise.resolve(0);
@@ -163,14 +162,14 @@
         var baseUsed = 0;
         return start.then(function (base) {
           baseUsed = base;
-          var rows = L.map(function (x, i) { return { project_id: p.id, position: base + i + 1, text: x }; });
+          var rows = L.map(function (x, i) { return { project_id: p.id, position: base + i + 1, text: x.text }; });
           return inChunks(rows, 500).reduce(function (pr, ch) { return pr.then(function () { return ok(sb().from('sentences').insert(ch)); }); }, Promise.resolve());
         }).then(function () {
           // keep the speeds map in step with the sentence list
           if (!rep && !SV.speedOn(p)) return;
           return changeSpeeds(p, function (m) {
             if (rep) m = {};
-            L.forEach(function (x, i) { if (speedOf[x] && speedOf[x] !== 'normal') m[String(baseUsed + i + 1)] = speedOf[x]; });
+            L.forEach(function (x, i) { if (x.speed && x.speed !== 'normal') m[String(baseUsed + i + 1)] = x.speed; });
             return m;
           });
         }).then(function () { SV.toast(t('saved')); SV.go('#/p/' + p.id + '/sentences'); });
