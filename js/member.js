@@ -101,13 +101,16 @@
       function drawHead() {
         var done = items.filter(function (i) { return i.rec; }).length, acc = items.filter(function (i) { return i.rec && i.rec.status === 'accepted'; }).length;
         var rej = items.filter(function (i) { return i.rec && i.rec.status === 'rejected'; }).length;
+        var wait = items.filter(function (i) { return i.rec && i.rec.status === 'submitted'; }).length;
         SV.clear(head).appendChild(h('div', { class: 'card' },
           h('div', { class: 'row between' }, h('b', { text: p.name }), h('span', { class: 'muted ltr', text: m.code || '' })),
           h('div', { class: 'row between small', style: 'margin:.5rem 0 .3rem' }, h('span', { text: t('rec_progress', { a: done, b: items.length }) }), h('span', { class: 'muted', text: t('accepted_n', { n: acc }) })),
           SV.bar(done, items.length),
+          wait ? SV.msg('info', t('review_wait_note', { n: wait })) : null,
           rej ? SV.msg('warn', t('rejected_note', { n: rej })) : null,
           !active ? SV.msg('warn', t('project_closed')) : null,
-          done === items.length && !rej && items.length ? SV.msg('ok', t('all_done')) : null));
+          done === items.length && !rej && items.length ? SV.msg('ok', t('all_done')) : null,
+          done === items.length && items.length ? h('div', { class: 'center', style: 'margin-top:.8rem' }, h('a', { class: 'btn', href: '#/', text: t('back_home') })) : null));
       }
       function drawList() {
         SV.clear(listBox);
