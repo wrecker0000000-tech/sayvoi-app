@@ -321,6 +321,7 @@
       per: h('input', { type: 'number', min: 1, value: p.sentences_per_participant || '' }), dl: h('input', { type: 'date', value: p.deadline || '' }),
       status: h('select', null, ['draft', 'active', 'closed'].map(function (s) { return h('option', { value: s, text: t('st_' + s), selected: s === p.status }); })),
       rate: h('select', null, [16000, 22050, 24000, 44100, 48000].map(function (r) { return h('option', { value: r, text: r + ' Hz', selected: r === (S.audio.sample_rate || 16000) }); })),
+      bits: h('select', null, [16, 24, 32].map(function (b) { return h('option', { value: b, text: b === 32 ? '32-bit float' : b + '-bit', selected: b === (S.audio.bit_depth || 16) }); })),
       min: h('input', { type: 'number', step: '0.1', min: 0, value: S.audio.min_seconds != null ? S.audio.min_seconds : 0.5 }),
       max: h('input', { type: 'number', step: '0.5', min: 1, value: S.audio.max_seconds != null ? S.audio.max_seconds : 10 }),
       proc: h('input', { type: 'checkbox', checked: !!S.audio.processing }),
@@ -354,7 +355,7 @@
       if (!keys.name) bad = bad || t('need_name_field');
       if (bad) { SV.toast(bad); return; }
       if (!/\{code\}/.test(f.naming.value)) { SV.toast(t('naming_needs_code')); return; }
-      S.audio = { format: 'wav', sample_rate: +f.rate.value, channels: 1, min_seconds: +f.min.value, max_seconds: +f.max.value, processing: f.proc.checked };
+      S.audio = { format: 'wav', sample_rate: +f.rate.value, bit_depth: +f.bits.value, channels: 1, min_seconds: +f.min.value, max_seconds: +f.max.value, processing: f.proc.checked };
       S.assignment_mode = f.mode.value; S.client_review_enabled = f.review.checked; S.naming = f.naming.value.trim();
       S.consent_version = f.cver.value.trim() || '1'; S.consent_text = f.ctext.value.trim();
       var upd = { name: f.name.value.trim(), language: f.language.value.trim() || null, dialect: f.dialect.value.trim() || null,
@@ -366,7 +367,7 @@
       joinCard(p),
       h('div', { class: 'card' }, h('h3', { text: t('set_general') }), SV.field(t('project_name'), f.name), SV.field(t('language'), f.language), SV.field(t('dialect'), f.dialect),
         SV.field(t('target_participants'), f.target), SV.field(t('sentences_per_participant'), f.per, t('per_hint')), SV.field(t('deadline'), f.dl), SV.field(t('status'), f.status)),
-      h('div', { class: 'card' }, h('h3', { text: t('set_audio') }), SV.field(t('sample_rate'), f.rate), SV.field(t('min_seconds'), f.min), SV.field(t('max_seconds'), f.max),
+      h('div', { class: 'card' }, h('h3', { text: t('set_audio') }), SV.field(t('sample_rate'), f.rate), SV.field(t('bit_depth'), f.bits, t('bit_depth_hint')), SV.field(t('min_seconds'), f.min), SV.field(t('max_seconds'), f.max),
         h('label', { class: 'chk', style: 'margin-top:.8rem' }, f.proc, t('audio_processing')), h('div', { class: 'muted small', text: t('audio_processing_hint') })),
       h('div', { class: 'card' }, h('h3', { text: t('set_assign') }), SV.field(t('assignment_mode'), f.mode, t('assignment_hint')),
         SV.field(t('naming_rule'), f.naming, t('naming_hint')),

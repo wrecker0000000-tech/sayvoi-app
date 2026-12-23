@@ -83,16 +83,25 @@
     } catch (e) { return Promise.resolve(linear(data, from, to)); }
   };
 
-  A.toWav = function (f32, rate) {
-    var n = f32.length, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
-    function str(o, s) { for (var i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); }
-    str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
-    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
-    str(36, 'data'); v.setUint32(40, n * 2, true);
-    for (var i = 0, o = 44; i < n; i++, o += 2) {
-      var s = Math.max(-1, Math.min(1, f32[i]));
-      v.setInt16(o, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+  // Mono WAV. bits = 16 or 24 (integer PCM) or 32 (IEEE float).
+  A.toWav = function (f32, rate, bits) {
+    bits = bits === 24 || bits === 32 ? bits : 16;
+    var n = f32.length, bps = bits / 8, dataLen = n * bps, flt = bits === 32, hdr = flt ? 58 : 44;
+    var buf = new ArrayBuffer(hdr + dataLen), v = new DataView(buf), o = 0, i;
+    function str(s) { for (var k = 0; k < s.length; k++) v.setUint8(o++, s.charCodeAt(k)); }
+    function u32(x) { v.setUint32(o, x, true); o += 4; }
+    function u16(x) { v.setUint16(o, x, true); o += 2; }
+    str('RIFF'); u32(hdr - 8 + dataLen); str('WAVE');
+    str('fmt '); u32(flt ? 18 : 16); u16(flt ? 3 : 1); u16(1); u32(rate); u32(rate * bps); u16(bps); u16(bits); if (flt) u16(0);
+    if (flt) { str('fact'); u32(4); u32(n); }
+    str('data'); u32(dataLen);
+    for (i = 0; i < n; i++) {
+      var x = Math.max(-1, Math.min(1, f32[i]));
+      if (bits === 16) { v.setInt16(o, x < 0 ? x * 0x8000 : x * 0x7FFF, true); o += 2; }
+      else if (bits === 24) {
+        var q = Math.round(x < 0 ? x * 0x800000 : x * 0x7FFFFF); if (q < 0) q += 0x1000000;
+        v.setUint8(o, q & 255); v.setUint8(o + 1, (q >> 8) & 255); v.setUint8(o + 2, (q >> 16) & 255); o += 3;
+      } else { v.setFloat32(o, x, true); o += 4; }
     }
     return new Blob([buf], { type: 'audio/wav' });
   };

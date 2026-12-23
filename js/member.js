@@ -177,7 +177,8 @@
           return SV.audio.resample(o.samples, o.rate, target).then(function (res) {
             var chk = SV.audio.analyze(res, target, A);
             chk.recorder = { rate_in: o.rate, processing: !!A.processing, noiseSuppression: o.settings.noiseSuppression, echoCancellation: o.settings.echoCancellation, autoGainControl: o.settings.autoGainControl };
-            var blob = SV.audio.toWav(res, target);
+            var bits = [16, 24, 32].indexOf(+A.bit_depth) >= 0 ? +A.bit_depth : 16; chk.bit_depth = bits;
+            var blob = SV.audio.toWav(res, target, bits);
             info = { blob: blob, check: chk, rate: target, ms: Math.round(res.length / target * 1000), url: URL.createObjectURL(blob) };
             state = 'review'; drawStage();
           });
