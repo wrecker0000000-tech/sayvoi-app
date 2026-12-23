@@ -202,5 +202,19 @@
     });
     return SV.slug(s) || 'file';
   };
+  // all values a naming rule can use: built-in ones plus every participant detail (by its key)
+  SV.NAME_TOKENS = ['code', 'num', 'position', 'take', 'project', 'delivery', 'speed'];
+  SV.fileVars = function (p, r) {
+    var S = (p && p.settings) || {}, v = {};
+    (S.profile_fields || []).forEach(function (f) {
+      if (f.key === 'name') return;
+      var x = (r.fields || {})[f.key]; v[f.key] = x == null || x === '' ? 'unknown' : x;
+    });
+    var digits = parseInt(String(r.code || '').replace(/\D/g, ''), 10);
+    v.code = r.code; v.position = r.position; v.take = r.take; v.project = SV.slug(p.name); v.delivery = r.delivery;
+    v.num = isNaN(digits) ? '' : digits - 1 + (parseInt(S.file_start, 10) || 1);
+    v.speed = SV.speedOf(p, r.position);
+    return v;
+  };
   SV.pad = function (n, w) { var s = String(n); while (s.length < w) s = '0' + s; return s; };
 })();

@@ -41,7 +41,7 @@
       if (!rows.length) throw new Error(t('delivery_empty'));
       var used = {};
       rows.forEach(function (r) {
-        var base = SV.fileName(naming, { code: r.code, position: r.position, take: r.take, speed: SV.speedOf(p, r.position), project: SV.slug(p.name), delivery: r.delivery });
+        var base = SV.fileName(naming, SV.fileVars(p, r));
         var nm = base + '.' + (r.format || 'wav'), n = 1;
         while (used[nm.toLowerCase()]) { n++; nm = base + '_' + n + '.' + (r.format || 'wav'); }
         used[nm.toLowerCase()] = 1; r._file = nm;
@@ -101,7 +101,7 @@
       var cols = ['delivery', 'code', 'name'].concat(fields.map(function (f) { return f.label || f.key; }), ['position', 'sentence'].concat(SV.speedOn(p) ? ['speed'] : [], ['file', 'duration_s', 'sample_rate', 'format']));
       var out = rows.map(function (r) {
         return [r.delivery, r.code, r.name].concat(fields.map(function (f) { return (r.fields || {})[f.key]; }),
-          [r.position, r.sentence].concat(SV.speedOn(p) ? [SV.speedOf(p, r.position)] : [], [SV.fileName(naming, { code: r.code, position: r.position, take: r.take, speed: SV.speedOf(p, r.position), project: SV.slug(p.name), delivery: r.delivery }) + '.' + (r.format || 'wav'),
+          [r.position, r.sentence].concat(SV.speedOn(p) ? [SV.speedOf(p, r.position)] : [], [SV.fileName(naming, SV.fileVars(p, r)) + '.' + (r.format || 'wav'),
             r.duration_ms == null ? '' : (r.duration_ms / 1000).toFixed(2), r.sample_rate, r.format]));
       });
       SV.download(SV.csv(cols, out), 'delivery-' + SV.pad(d.number, 2) + '_data_sheet.csv');

@@ -384,6 +384,7 @@
       mode: h('select', null, ['all', 'random', 'first'].map(function (s) { return h('option', { value: s, text: t('am_' + s), selected: s === (S.assignment_mode || 'all') }); })),
       review: h('input', { type: 'checkbox', checked: !!S.client_review_enabled }),
       speed: h('input', { type: 'checkbox', checked: !!S.sentence_speed }),
+      fstart: h('input', { type: 'number', min: 0, step: 1, value: S.file_start || 1, dir: 'ltr' }),
       naming: h('input', { type: 'text', value: S.naming || '{code}_{position}', dir: 'ltr' }),
       cver: h('input', { type: 'text', value: S.consent_version || '1', dir: 'ltr' }),
       ctext: h('textarea', { style: 'min-height:9rem' })
@@ -411,7 +412,12 @@
       S.profile_fields.forEach(function (x) { if (!/^[a-z][a-z0-9_]*$/.test(x.key || '')) bad = bad || t('bad_key'); if (keys[x.key]) bad = bad || t('dup_key'); keys[x.key] = 1; if (!x.label) bad = bad || t('label_required'); });
       if (!keys.name) bad = bad || t('need_name_field');
       if (bad) { SV.toast(bad); return; }
-      if (!/\{code\}/.test(f.naming.value)) { SV.toast(t('naming_needs_code')); return; }
+      if (!/\{(code|num)\}/.test(f.naming.value)) { SV.toast(t('naming_needs_code')); return; }
+      var okTok = SV.NAME_TOKENS.concat(S.profile_fields.map(function (x) { return x.key; })), badTok = null;
+      (f.naming.value.match(/\{(\w+)\}/g) || []).forEach(function (m) { if (okTok.indexOf(m.slice(1, -1)) < 0) badTok = badTok || m; });
+      if (badTok) { SV.toast(t('naming_bad_token', { x: badTok })); return; }
+      if (f.fstart.value !== '' && !(+f.fstart.value >= 0)) { SV.toast(t('file_start_bad')); return; }
+      S.file_start = f.fstart.value === '' ? 1 : Math.floor(+f.fstart.value);
       S.audio = { format: 'wav', sample_rate: +f.rate.value, bit_depth: +f.bits.value, channels: 1, min_seconds: +f.min.value, max_seconds: +f.max.value, processing: f.proc.checked };
       S.assignment_mode = f.mode.value; S.client_review_enabled = f.review.checked; S.sentence_speed = f.speed.checked; S.naming = f.naming.value.trim();
       S.consent_version = f.cver.value.trim() || '1'; S.consent_text = f.ctext.value.trim();
@@ -427,7 +433,7 @@
       h('div', { class: 'card' }, h('h3', { text: t('set_audio') }), SV.field(t('sample_rate'), f.rate), SV.field(t('bit_depth'), f.bits, t('bit_depth_hint')), SV.field(t('min_seconds'), f.min), SV.field(t('max_seconds'), f.max),
         h('label', { class: 'chk', style: 'margin-top:.8rem' }, f.proc, t('audio_processing')), h('div', { class: 'muted small', text: t('audio_processing_hint') })),
       h('div', { class: 'card' }, h('h3', { text: t('set_assign') }), SV.field(t('assignment_mode'), f.mode, t('assignment_hint')),
-        SV.field(t('naming_rule'), f.naming, t('naming_hint')),
+        SV.field(t('naming_rule'), f.naming, t('naming_hint')), SV.field(t('file_start'), f.fstart, t('file_start_hint')),
         h('label', { class: 'chk', style: 'margin-top:.8rem' }, f.review, t('client_review')),
         h('label', { class: 'chk', style: 'margin-top:.8rem' }, f.speed, t('sentence_speed')), h('div', { class: 'muted small', text: t('sentence_speed_hint') })),
       h('div', { class: 'card' }, h('h3', { text: t('set_fields') }), h('p', { class: 'muted small', text: t('fields_hint') }), fieldsBox, addF),
