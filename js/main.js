@@ -62,7 +62,11 @@
       h('h1', { text: t('login_title') }), h('p', { class: 'muted', text: t('login_pw_intro' ) }),
       SV.field(t('email'), email), SV.field(t('password'), pw),
       h('div', { style: 'margin-top:1rem' }, btn),
-      h('p', null, h('button', { class: 'btn ghost small', id: 'firsttime', type: 'button', text: t('first_time_link'), onclick: function () { showLogin(email.value.trim().toLowerCase(), 'otp'); } })));
+      h('div', { class: 'card', style: 'margin-top:1.2rem;background:transparent' },
+        h('p', { class: 'muted small', text: t('no_account_yet') }),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn ghost', id: 'firsttime', type: 'button', text: t('create_account'), onclick: function () { showLogin(email.value.trim().toLowerCase(), 'otp'); } }),
+          h('button', { class: 'btn ghost', id: 'forgotpw', type: 'button', text: t('forgot_pw'), onclick: function () { showLogin(email.value.trim().toLowerCase(), 'otp'); } }))));
     SV.clear(main).appendChild(form);
     (prefillEmail ? pw : email).focus();
   }
@@ -81,7 +85,7 @@
       return SV.ok(sb.auth.signInWithOtp({ email: e, options: { shouldCreateUser: true } })).then(function () { showCode(e, true); });
     }
     var f1 = h('form', { novalidate: true, onsubmit: SV.run(sendBtn, sendCode) },
-      h('h1', { text: t('first_time_title') }), h('p', { class: 'muted', text: t('first_time_intro') }),
+      h('h1', { text: t('create_title') }), h('p', { class: 'muted', text: t('first_time_intro') }),
       SV.field(t('email'), email), h('div', { style: 'margin-top:1rem' }, sendBtn), back);
     var f2 = h('form', { novalidate: true, onsubmit: SV.run(verBtn, function () {
         var tok = code.value.replace(/\s+/g, '');
