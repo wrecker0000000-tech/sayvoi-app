@@ -73,6 +73,19 @@
     return SV.chip(kind, SV.t('st_' + s));
   };
   SV.stat = function (n, label) { return SV.h('div', { class: 'stat' }, SV.h('b', { text: String(n == null ? 0 : n) }), SV.h('span', { text: label })); };
+
+  // Fixed language list for sign-up. Stored values are the English names; labels follow the page language.
+  SV.LANGS = [
+    { k: 'Arabic', en: 'Arabic', ar: 'عربي', d: [['Modern Standard Arabic', 'فصحى'], ['Egyptian', 'مصري'], ['Saudi', 'سعودي'], ['Emirati', 'إماراتي'], ['Kuwaiti', 'كويتي'], ['Qatari', 'قطري'], ['Bahraini', 'بحريني'], ['Omani', 'عماني'], ['Yemeni', 'يمني'], ['Iraqi', 'عراقي'], ['Syrian', 'سوري'], ['Lebanese', 'لبناني'], ['Jordanian', 'أردني'], ['Palestinian', 'فلسطيني'], ['Sudanese', 'سوداني'], ['Libyan', 'ليبي'], ['Tunisian', 'تونسي'], ['Algerian', 'جزائري'], ['Moroccan', 'مغربي'], ['Mauritanian', 'موريتاني']] },
+    { k: 'English', en: 'English', ar: 'إنجليزي', d: [['American', 'أمريكي'], ['British', 'بريطاني'], ['Australian', 'أسترالي'], ['Canadian', 'كندي'], ['Irish', 'أيرلندي'], ['Indian', 'هندي'], ['South African', 'جنوب أفريقي']] },
+    { k: 'French', en: 'French', ar: 'فرنسي', d: [['France', 'فرنسا'], ['Canada (Quebec)', 'كندا (كيبيك)'], ['Belgium', 'بلجيكا'], ['Switzerland', 'سويسرا'], ['North Africa', 'شمال أفريقيا'], ['West Africa', 'غرب أفريقيا']] },
+    { k: 'German', en: 'German', ar: 'ألماني', d: [['Germany', 'ألمانيا'], ['Austria', 'النمسا'], ['Switzerland', 'سويسرا']] },
+    { k: 'Italian', en: 'Italian', ar: 'إيطالي', d: [['Italy', 'إيطاليا'], ['Switzerland', 'سويسرا']] },
+    { k: 'Greek', en: 'Greek', ar: 'يوناني', d: [['Greece', 'اليونان'], ['Cyprus', 'قبرص']] },
+    { k: 'Dutch', en: 'Dutch', ar: 'هولندي', d: [['Netherlands', 'هولندا'], ['Belgium (Flemish)', 'بلجيكا (فلمنكي)']] },
+    { k: 'Spanish', en: 'Spanish', ar: 'إسباني', d: [['Spain', 'إسبانيا'], ['Mexico', 'المكسيك'], ['Argentina', 'الأرجنتين'], ['Colombia', 'كولومبيا'], ['Chile', 'تشيلي'], ['Peru', 'بيرو'], ['Caribbean', 'الكاريبي'], ['United States (Latino)', 'أمريكا (لاتيني)']] }
+  ];
+  SV.langLabel = function (k) { var x = SV.LANGS.filter(function (l) { return l.k === k; })[0]; return x ? (SV.lang === 'ar' ? x.ar : x.en) : k; };
   SV.table = function (head, rows) {
     return SV.h('div', { class: 'tablewrap' }, SV.h('table', null,
       SV.h('thead', null, SV.h('tr', null, head.map(function (x) { return SV.h('th', { text: x }); }))),
