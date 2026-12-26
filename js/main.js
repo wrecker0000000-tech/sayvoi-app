@@ -23,7 +23,7 @@
     var nav = SV.clear(SV.$('topnav')), here = location.hash || '#/';
     if (!SV.user) return;
     var items = [['#/', t('nav_home')]];
-    if (SV.isOwner()) { items.push(['#/pool', t('nav_pool')]); items.push(['#/team', t('nav_team')]); }
+    if (SV.isOwner()) { items.push(['#/pool', t('nav_pool')]); items.push(['#/capacity', t('nav_capacity')]); items.push(['#/team', t('nav_team')]); }
     items.forEach(function (it) {
       var on = it[0] === '#/' ? here === '#/' || here === '' : here.indexOf(it[0]) === 0;
       nav.appendChild(h('a', { href: it[0], class: on ? 'on' : '' , text: it[1] }));
@@ -140,6 +140,8 @@
     else if (p[0] === 'm' && p[1]) v = SV.views.member(ctx, p[1]);
     else if (p[0] === 'join' && p[1]) v = SV.views.join(ctx, p[1]);
     else if (p[0] === 'register' && !SV.isStaff()) v = SV.views.register(ctx);
+    else if (p[0] === 'start' && !SV.isStaff()) v = SV.views.start(ctx);
+    else if (p[0] === 'capacity') v = SV.isOwner() ? SV.views.capacityAll(ctx) : (SV.isStaff() ? null : SV.views.capacity(ctx));
     else v = home(ctx);
     Promise.resolve(v).catch(function (e) {
       console.error(e);
@@ -197,7 +199,7 @@
         else { var pr = lang.value.split('|'); lk = pr[0]; dia = pr[1] === '__other' ? dTxt.value.trim() : pr[1]; }
         var grp = lk && dia ? lk + ' (' + dia + ')' : '';
         data.language = lk; data.dialect = dia;
-        if (!grp || !data.name || !data.gender || !data.age || !data.country) { msg.appendChild(SV.msg('bad', t('empty'))); return; }
+        if (!grp || !data.name || !data.gender || !data.age || !data.country || !data.phone) { msg.appendChild(SV.msg('bad', t('empty'))); return; }
         if (!consent.checked) { msg.appendChild(SV.msg('bad', t('su_consent'))); return; }
         return SV.ok(sb.rpc('register_save', { p_group: grp, p_data: data })).then(function () {
           mine = mine.filter(function (r) { return r.grp !== grp; }); mine.unshift({ grp: grp, data: data });
@@ -213,6 +215,53 @@
         h('label', { class: 'chk' }, consent, h('span', { text: t('su_consent') })), msg,
         h('div', { class: 'row', style: 'margin-top:.8rem' }, btn, mine.length ? h('a', { class: 'btn ghost', href: '#/', text: t('nav_home') }) : null)));
     }
+  };
+
+  // ---- first screen for a new account: speaker or team leader / vendor ----
+  SV.views.start = function (ctx) {
+    ctx.set(h('div', { class: 'card login' }, h('h1', { text: t('start_title') }), h('p', { class: 'muted', text: t('start_hint') }),
+      h('div', { class: 'row', style: 'margin-top:.8rem' },
+        h('a', { class: 'btn', id: 'choose_person', href: '#/register', text: t('start_person') }),
+        h('a', { class: 'btn ghost', id: 'choose_vendor', href: '#/capacity', text: t('start_vendor') }))));
+    return Promise.resolve();
+  };
+
+  // ---- team leader / vendor: how many speakers they can supply ----
+  SV.views.capacity = function (ctx) {
+    function load() {
+      return SV.ok(sb.rpc('vendor_mine')).then(function (v) { if (!v) askName(); else draw(v); });
+    }
+    function askName() {
+      var nm = h('input', { id: 'cap_team', maxlength: '80' }), ph = h('input', { id: 'cap_phone', type: 'tel', maxlength: '30' }), msg = h('div'), btn = h('button', { class: 'btn', type: 'button', id: 'cap_team_save', text: t('cap_team_save') });
+      btn.addEventListener('click', SV.run(btn, function () {
+        SV.clear(msg); if (!nm.value.trim() || ph.value.trim().length < 5) { msg.appendChild(SV.msg('bad', t('empty'))); return; }
+        return SV.ok(sb.rpc('vendor_register', { p_name: nm.value.trim(), p_phone: ph.value.trim() })).then(load);
+      }));
+      ctx.set(h('div', { class: 'card login' }, h('h1', { text: t('cap_title') }), h('p', { class: 'muted', text: t('cap_intro') }), SV.field(t('cap_team'), nm), SV.field(t('su_phone'), ph), msg, h('div', { class: 'row', style: 'margin-top:.8rem' }, btn)));
+    }
+    function draw(v) {
+      var done = {}; v.rows.forEach(function (r) { done[r.grp] = 1; });
+      var pick = SV.langPicker(done);
+      var num = h('input', { type: 'number', id: 'cap_count', min: '0', max: '100000' });
+      var lead = h('select', { id: 'cap_lead' }, SV.LEADS.map(function (x) { return h('option', { value: x, text: SV.leadLabel(x) }); }));
+      var note = h('input', { id: 'cap_note', maxlength: '300' }), msg = h('div');
+      var btn = h('button', { class: 'btn', type: 'button', id: 'cap_save', text: t('cap_save') });
+      btn.addEventListener('click', SV.run(btn, function () {
+        SV.clear(msg); var pv = pick.value(), n = parseInt(num.value, 10);
+        if (!pv.grp || isNaN(n) || n < 0) { msg.appendChild(SV.msg('bad', t('empty'))); return; }
+        return SV.ok(sb.rpc('vendor_save', { p_group: pv.grp, p_available: n, p_lead: lead.value, p_note: note.value.trim() || null })).then(load);
+      }));
+      var rows = v.rows.map(function (r) {
+        var rm = h('button', { class: 'btn ghost small', type: 'button', text: t('cap_remove') });
+        rm.addEventListener('click', SV.run(rm, function () { return SV.ok(sb.rpc('vendor_remove', { p_group: r.grp })).then(load); }));
+        return [SV.groupLabel(r.grp), String(r.available), SV.leadLabel(r.lead), r.note || '', rm];
+      });
+      ctx.set(h('div', null, h('h1', { text: t('cap_title') + ' \u2013 ' + v.name }), h('p', { class: 'muted', text: t('cap_intro') }),
+        h('div', { class: 'card' }, h('h3', { text: t('cap_mine') }), rows.length ? SV.table([t('su_lang_col'), t('cap_count'), t('cap_lead'), t('cap_note'), ''], rows) : h('p', { class: 'muted', text: t('cap_none') })),
+        h('div', { class: 'card' }, SV.field(t('su_lang'), pick.sel), pick.langNew, pick.dTxt, SV.field(t('cap_count'), num), SV.field(t('cap_lead'), lead), SV.field(t('cap_note'), note), msg, h('div', { class: 'row', style: 'margin-top:.8rem' }, btn)),
+        h('p', null, h('a', { href: '#/', text: t('nav_home') }))));
+    }
+    return load();
   };
 
   // ---- home ----
@@ -256,16 +305,18 @@
     });
     jobs.push(mem);
     var mineP = staff ? Promise.resolve([]) : SV.ok(sb.rpc('register_mine')).catch(function () { return null; });
-    return Promise.all(jobs.concat([mineP])).then(function (res) {
-      var mine = res[res.length - 1];
+    var vendP = staff ? Promise.resolve(null) : SV.ok(sb.rpc('vendor_mine')).catch(function () { return null; });
+    return Promise.all(jobs.concat([mineP, vendP])).then(function (res) {
+      var mine = res[res.length - 2], vend = res[res.length - 1];
       if (!staff) {
-        if (mine && !mine.length && !wrap._hasMem) { SV.go('#/register'); return; }
+        if (mine && !mine.length && !wrap._hasMem && !vend) { SV.go('#/start'); return; }
+        if (vend) wrap.appendChild(h('div', { class: 'card', id: 'mycap' }, h('h2', { text: t('cap_card') + ' \u2013 ' + vend.name }), h('a', { class: 'btn ghost small', href: '#/capacity', text: t('cap_title') })));
         if (mine && mine.length) {
           wrap.appendChild(h('div', { class: 'card', id: 'mylangs' }, h('h2', { text: t('reg_mine') }),
             h('ul', null, mine.map(function (r) { return h('li', { text: SV.groupLabel(r.grp) }); })),
             h('a', { class: 'btn ghost small', href: '#/register', text: t('su_more') })));
         }
-        if (!wrap._hasMem) {
+        if (!wrap._hasMem && !vend) {
           wrap.appendChild(h('div', { class: 'card' }, mine && mine.length ? h('p', { text: t('su_thanks_body') }) : h('div', null, h('h1', { text: t('nothing_title') }), h('p', { text: t('nothing_body', { email: SV.user.email }) }))));
         }
       }

@@ -83,7 +83,32 @@
     { k: 'Italian', en: 'Italian', ar: 'إيطالي', d: [['Italy', 'إيطاليا'], ['Switzerland', 'سويسرا']] },
     { k: 'Greek', en: 'Greek', ar: 'يوناني', d: [['Greece', 'اليونان'], ['Cyprus', 'قبرص']] },
     { k: 'Dutch', en: 'Dutch', ar: 'هولندي', d: [['Netherlands', 'هولندا'], ['Belgium (Flemish)', 'بلجيكا (فلمنكي)']] },
-    { k: 'Spanish', en: 'Spanish', ar: 'إسباني', d: [['Spain', 'إسبانيا'], ['Mexico', 'المكسيك'], ['Argentina', 'الأرجنتين'], ['Colombia', 'كولومبيا'], ['Chile', 'تشيلي'], ['Peru', 'بيرو'], ['Caribbean', 'الكاريبي'], ['United States (Latino)', 'أمريكا (لاتيني)']] }
+    { k: 'Spanish', en: 'Spanish', ar: 'إسباني', d: [['Spain', 'إسبانيا'], ['Mexico', 'المكسيك'], ['Argentina', 'الأرجنتين'], ['Colombia', 'كولومبيا'], ['Chile', 'تشيلي'], ['Peru', 'بيرو'], ['Caribbean', 'الكاريبي'], ['United States (Latino)', 'أمريكا (لاتيني)']] },
+    { k: 'Indonesian', en: 'Indonesian', ar: 'إندونيسي', d: [['Indonesia', 'إندونيسيا']] },
+    { k: 'Japanese', en: 'Japanese', ar: 'ياباني', d: [['Standard (Tokyo)', 'قياسي (طوكيو)'], ['Kansai', 'كانساي']] },
+    { k: 'Chinese', en: 'Chinese', ar: 'صيني', d: [['Mandarin (Mainland China)', 'ماندرين (الصين)'], ['Mandarin (Taiwan)', 'ماندرين (تايوان)'], ['Mandarin (Singapore)', 'ماندرين (سنغافورة)'], ['Cantonese', 'كانتوني'], ['Hokkien', 'هوكين']] },
+    { k: 'Portuguese', en: 'Portuguese', ar: 'برتغالي', d: [['Brazil', 'البرازيل'], ['Portugal', 'البرتغال'], ['Angola', 'أنغولا'], ['Mozambique', 'موزمبيق']] },
+    { k: 'Persian', en: 'Persian', ar: 'فارسي', d: [['Iran (Farsi)', 'إيران (فارسي)'], ['Afghanistan (Dari)', 'أفغانستان (دري)']] },
+    { k: 'Hebrew', en: 'Hebrew', ar: 'عبري', d: [['Israel', 'إسرائيل']] },
+    { k: 'Turkish', en: 'Turkish', ar: 'تركي', d: [['Turkey', 'تركيا'], ['Cyprus', 'قبرص']] },
+    { k: 'Slovenian', en: 'Slovenian', ar: 'سلوفيني', d: [['Slovenia', 'سلوفينيا']] },
+    { k: 'Malay', en: 'Malay', ar: 'ماليزي', d: [['Malaysia', 'ماليزيا'], ['Brunei', 'بروناي'], ['Singapore', 'سنغافورة']] },
+    { k: 'Ukrainian', en: 'Ukrainian', ar: 'أوكراني', d: [['Ukraine', 'أوكرانيا']] },
+    { k: 'Russian', en: 'Russian', ar: 'روسي', d: [['Russia', 'روسيا'], ['Ukraine', 'أوكرانيا'], ['Kazakhstan', 'كازاخستان'], ['Belarus', 'بيلاروسيا']] },
+    { k: 'Vietnamese', en: 'Vietnamese', ar: 'فيتنامي', d: [['Northern (Hanoi)', 'الشمال (هانوي)'], ['Central (Hue)', 'الوسط (هوي)'], ['Southern (Saigon)', 'الجنوب (سايغون)']] },
+    { k: 'Kazakh', en: 'Kazakh', ar: 'كازاخستاني', d: [['Kazakhstan', 'كازاخستان']] },
+    { k: 'Korean', en: 'Korean', ar: 'كوري', d: [['South Korea', 'كوريا الجنوبية']] },
+    { k: 'Hindi', en: 'Hindi', ar: 'هندي', d: [['Delhi / North', 'دلهي / الشمال'], ['Mumbai / West', 'مومباي / الغرب'], ['Bihar / Uttar Pradesh (East)', 'بيهار / أوتار براديش (الشرق)'], ['South Indian accent', 'لكنة جنوب الهند'], ['Fiji / Mauritius', 'فيجي / موريشيوس']] },
+    { k: 'Urdu', en: 'Urdu', ar: 'أردي', d: [['Pakistan', 'باكستان'], ['India', 'الهند']] },
+    { k: 'Bengali', en: 'Bengali', ar: 'بنغالي', d: [['Bangladesh', 'بنغلاديش'], ['India (West Bengal)', 'الهند (غرب البنغال)']] },
+    { k: 'Polish', en: 'Polish', ar: 'بولندي', d: [['Poland', 'بولندا']] },
+    { k: 'Romanian', en: 'Romanian', ar: 'روماني', d: [['Romania', 'رومانيا'], ['Moldova', 'مولدوفا']] },
+    { k: 'Czech', en: 'Czech', ar: 'تشيكي', d: [['Czech Republic', 'التشيك']] },
+    { k: 'Swedish', en: 'Swedish', ar: 'سويدي', d: [['Sweden', 'السويد'], ['Finland', 'فنلندا']] },
+    { k: 'Thai', en: 'Thai', ar: 'تايلندي', d: [['Central Thai', 'التايلندية الوسطى']] },
+    { k: 'Filipino', en: 'Filipino', ar: 'فلبيني', d: [['Tagalog (Manila)', 'تاغالوغ (مانيلا)'], ['Tagalog (Southern Luzon)', 'تاغالوغ (جنوب لوزون)'], ['Cebuano (Visayas)', 'سيبوانو (فيسايا)'], ['Ilocano (Northern Luzon)', 'إيلوكانو (شمال لوزون)'], ['Hiligaynon (Western Visayas)', 'هيليغاينون (غرب فيسايا)']] },
+    { k: 'Swahili', en: 'Swahili', ar: 'سواحيلي', d: [['Kenya', 'كينيا'], ['Tanzania', 'تنزانيا']] },
+    { k: 'Bulgarian', en: 'Bulgarian', ar: 'بلغاري', d: [['Bulgaria', 'بلغاريا']] }
   ];
   SV.groupLabel = function (g) {
     var m = String(g).match(/^(.+) \((.+)\)$/); if (!m) return SV.langLabel(g);
@@ -92,6 +117,25 @@
     return (SV.lang === 'ar' ? e.ar : e.en) + ' \u2013 ' + (dd ? (SV.lang === 'ar' ? dd[1] : dd[0]) : m[2]);
   };
   SV.langLabel = function (k) { var x = SV.LANGS.filter(function (l) { return l.k === k; })[0]; return x ? (SV.lang === 'ar' ? x.ar : x.en) : k; };
+  SV.LEADS = ['now', '1-2', '3-7', '7+'];
+  SV.leadLabel = function (v) { return SV.t({ now: 'lead_now', '1-2': 'lead_12', '3-7': 'lead_37', '7+': 'lead_7p' }[v] || 'lead_now'); };
+  // language + dialect picker, shared by the vendor page. value() gives { lk, dia, grp }.
+  SV.langPicker = function (done) {
+    var ar = SV.lang === 'ar', h = SV.h, t = SV.t; done = done || {};
+    var groups = SV.LANGS.map(function (l) {
+      var os = l.d.map(function (x) { return h('option', { value: l.k + '|' + x[0], text: (ar ? l.ar : l.en) + ' \u2013 ' + (ar ? x[1] : x[0]) + (done[l.k + ' (' + x[0] + ')'] ? ' \u2713' : '') }); });
+      os.push(h('option', { value: l.k + '|__other', text: (ar ? l.ar : l.en) + ' \u2013 ' + t('su_dialect_any') }));
+      return h('optgroup', { label: ar ? l.ar : l.en }, os);
+    });
+    groups.push(h('optgroup', { label: t('su_lang_new') }, [h('option', { value: '__new', text: t('su_lang_new') })]));
+    var sel = h('select', { id: 'su_lang' }, groups), langNew = h('input', { id: 'su_langnew', maxlength: '60', placeholder: t('su_lang_name') }), dTxt = h('input', { id: 'su_dialect', maxlength: '80', placeholder: t('su_dialect_type') });
+    function sync() { langNew.hidden = sel.value !== '__new'; dTxt.hidden = !(sel.value === '__new' || /\|__other$/.test(sel.value)); }
+    sel.addEventListener('change', sync); sync();
+    return { sel: sel, langNew: langNew, dTxt: dTxt, value: function () {
+      var lk, dia; if (sel.value === '__new') { lk = langNew.value.trim(); dia = dTxt.value.trim(); } else { var p = sel.value.split('|'); lk = p[0]; dia = p[1] === '__other' ? dTxt.value.trim() : p[1]; }
+      return { lk: lk, dia: dia, grp: lk && dia ? lk + ' (' + dia + ')' : '' };
+    } };
+  };
   SV.table = function (head, rows) {
     return SV.h('div', { class: 'tablewrap' }, SV.h('table', null,
       SV.h('thead', null, SV.h('tr', null, head.map(function (x) { return SV.h('th', { text: x }); }))),
