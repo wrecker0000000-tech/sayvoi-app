@@ -139,6 +139,7 @@
     else if (p[0] === 'pool' && SV.isOwner()) v = SV.views.pool(ctx);
     else if (p[0] === 'm' && p[1]) v = SV.views.member(ctx, p[1]);
     else if (p[0] === 'join' && p[1]) v = SV.views.join(ctx, p[1]);
+    else if (p[0] === 'signup' && p[1]) v = SV.views.signup(ctx, p[1]);
     else v = home(ctx);
     Promise.resolve(v).catch(function (e) {
       console.error(e);
@@ -157,6 +158,36 @@
       });
     }).catch(function (e) {
       var m = String((e && e.message) || ''), key = /join_full/.test(m) ? 'join_full' : /join_invalid/.test(m) ? 'join_invalid' : null;
+      ctx.set(h('div', { class: 'card' }, SV.msg('bad', key ? t(key) : SV.errText(e)), h('a', { href: '#/', text: t('nav_home') })));
+    });
+  };
+
+  // ---- public sign-up link (pool) ----
+  SV.views.signup = function (ctx, token) {
+    return SV.ok(sb.rpc('signup_info', { p_token: token })).then(function (info) {
+      var d = info.data || {}, inp = {};
+      function txt(k, type) { inp[k] = h('input', { type: type || 'text', id: 'su_' + k, value: d[k] == null ? '' : String(d[k]), maxlength: '80' }); return inp[k]; }
+      inp.gender = h('select', { id: 'su_gender' }, [h('option', { value: '', text: '—' }), h('option', { value: 'male', text: t('su_male') }), h('option', { value: 'female', text: t('su_female') })]);
+      inp.gender.value = d.gender || '';
+      var consent = h('input', { type: 'checkbox', id: 'su_consent' });
+      var btn = h('button', { class: 'btn', type: 'button', id: 'su_send', text: t('su_send') });
+      var msg = h('div');
+      btn.addEventListener('click', SV.run(btn, function () {
+        SV.clear(msg);
+        var data = {};
+        ['name', 'phone', 'gender', 'age', 'country', 'dialect'].forEach(function (k) { var v = String(inp[k].value || '').trim(); if (v) data[k] = v; });
+        if (!data.name || !data.gender || !data.age || !data.country || !data.dialect) { msg.appendChild(SV.msg('bad', t('empty'))); return; }
+        if (!consent.checked) { msg.appendChild(SV.msg('bad', t('su_consent'))); return; }
+        return SV.ok(sb.rpc('signup_save', { p_token: token, p_data: data })).then(function () {
+          ctx.set(h('div', { class: 'card' }, h('h1', { text: t('su_thanks_title') }), h('p', { text: t('su_thanks_body') })));
+        });
+      }));
+      ctx.set(h('div', { class: 'card login' }, h('h1', { text: t('su_title') }), h('p', { class: 'muted', text: t('su_intro') }),
+        SV.field(t('su_name'), txt('name')), SV.field(t('su_gender'), inp.gender), SV.field(t('su_age'), txt('age', 'number')),
+        SV.field(t('su_country'), txt('country')), SV.field(t('su_dialect'), txt('dialect')), SV.field(t('su_phone'), txt('phone', 'tel')),
+        h('label', { class: 'chk' }, consent, h('span', { text: t('su_consent') })), msg, h('div', { class: 'row', style: 'margin-top:.8rem' }, btn)));
+    }).catch(function (e) {
+      var key = /signup_invalid/.test(String((e && e.message) || '')) ? 'signup_invalid' : null;
       ctx.set(h('div', { class: 'card' }, SV.msg('bad', key ? t(key) : SV.errText(e)), h('a', { href: '#/', text: t('nav_home') })));
     });
   };

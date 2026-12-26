@@ -505,7 +505,31 @@
           return pr.then(function (n) { return ok(sb().from('project_members').upsert(ch, { onConflict: 'project_id,email', ignoreDuplicates: true }).select('id')).then(function (d) { return n + d.length; }); });
         }, Promise.resolve(0)).then(function (n) { SV.toast(t('added_n', { n: n, skipped: batch.length - n })); chosen = {}; draw(); });
       }));
+      var linksBox = h('div'), sgrp = h('input', { id: 'su_group', placeholder: t('su_group_ph'), maxlength: '60' }), smake = h('button', { class: 'btn', type: 'button', id: 'su_make', text: t('su_make') });
+      function linkUrl(tk) { return location.origin + location.pathname + '#/signup/' + tk; }
+      function loadLinks() {
+        return ok(sb().rpc('signup_links_list')).then(function (list) {
+          SV.clear(linksBox);
+          if (!list || !list.length) { linksBox.appendChild(h('p', { class: 'muted small', text: t('su_none') })); return; }
+          list.forEach(function (l) {
+            var url = linkUrl(l.token), box = h('input', { class: 'ltr', readonly: 'readonly', value: url, 'aria-label': l.grp });
+            var cp = h('button', { class: 'btn ghost small', type: 'button', text: t('su_copy') });
+            cp.addEventListener('click', function () { box.select(); try { navigator.clipboard.writeText(url).then(function () { SV.toast(t('su_copied')); }); } catch (e) { document.execCommand && document.execCommand('copy'); } });
+            var stop = h('button', { class: 'btn ghost small', type: 'button', text: t('su_stop') });
+            stop.addEventListener('click', SV.run(stop, function () { return ok(sb().rpc('signup_link_stop', { p_token: l.token })).then(loadLinks); }));
+            linksBox.appendChild(h('div', { class: 'card', style: 'margin:.5rem 0' }, h('b', { text: l.grp }), ' ', l.active ? null : h('span', { class: 'muted small', text: t('su_stopped') }),
+              h('div', { class: 'row', style: 'margin-top:.4rem' }, box, l.active ? cp : null, l.active ? stop : null)));
+          });
+        });
+      }
+      smake.addEventListener('click', SV.run(smake, function () {
+        var g = sgrp.value.trim(); if (!g) { SV.toast(t('empty')); return; }
+        return ok(sb().rpc('signup_link_create', { p_group: g })).then(function () { sgrp.value = ''; return loadLinks(); });
+      }));
+      loadLinks();
       var el = h('div', null, h('h1', { text: t('pool_title') }), h('p', { class: 'muted', text: t('pool_intro') }),
+        h('div', { class: 'card' }, h('h3', { text: t('su_links_title') }), h('p', { class: 'muted small', text: t('su_links_intro') }),
+          h('div', { class: 'row' }, sgrp, smake), linksBox),
         groups.length ? h('div', null,
           h('div', { class: 'card' }, SV.field(t('pool_group'), gsel), SV.field(t('pool_search'), q), filterBox),
           holder,
