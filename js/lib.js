@@ -85,6 +85,12 @@
     { k: 'Dutch', en: 'Dutch', ar: 'هولندي', d: [['Netherlands', 'هولندا'], ['Belgium (Flemish)', 'بلجيكا (فلمنكي)']] },
     { k: 'Spanish', en: 'Spanish', ar: 'إسباني', d: [['Spain', 'إسبانيا'], ['Mexico', 'المكسيك'], ['Argentina', 'الأرجنتين'], ['Colombia', 'كولومبيا'], ['Chile', 'تشيلي'], ['Peru', 'بيرو'], ['Caribbean', 'الكاريبي'], ['United States (Latino)', 'أمريكا (لاتيني)']] }
   ];
+  SV.groupLabel = function (g) {
+    var m = String(g).match(/^(.+) \((.+)\)$/); if (!m) return SV.langLabel(g);
+    var e = SV.LANGS.filter(function (x) { return x.k === m[1]; })[0]; if (!e) return g;
+    var dd = e.d.filter(function (x) { return x[0] === m[2]; })[0];
+    return (SV.lang === 'ar' ? e.ar : e.en) + ' \u2013 ' + (dd ? (SV.lang === 'ar' ? dd[1] : dd[0]) : m[2]);
+  };
   SV.langLabel = function (k) { var x = SV.LANGS.filter(function (l) { return l.k === k; })[0]; return x ? (SV.lang === 'ar' ? x.ar : x.en) : k; };
   SV.table = function (head, rows) {
     return SV.h('div', { class: 'tablewrap' }, SV.h('table', null,

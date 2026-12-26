@@ -169,38 +169,35 @@
       draw({ name: last.name, gender: last.gender, age: last.age, country: last.country, phone: last.phone }, mine || []);
     });
     function draw(d, mine) {
-      var inp = {}, dBox = h('div'), dSel = null, dTxt = null;
+      var inp = {};
       function txt(k, type) { inp[k] = h('input', { type: type || 'text', id: 'su_' + k, value: d[k] == null ? '' : String(d[k]), maxlength: '80' }); return inp[k]; }
       inp.gender = h('select', { id: 'su_gender' }, [h('option', { value: '', text: '—' }), h('option', { value: 'male', text: t('su_male') }), h('option', { value: 'female', text: t('su_female') })]);
       inp.gender.value = d.gender || '';
-      function entry(k) { return SV.LANGS.filter(function (l) { return l.k === k; })[0]; }
-      function drawDialect(k) {
-        SV.clear(dBox); dSel = null; dTxt = null;
-        var e = entry(k);
-        if (!e) { dTxt = h('input', { id: 'su_dialect', maxlength: '80' }); dBox.appendChild(SV.field(t('su_dialect'), dTxt)); return; }
-        dSel = h('select', { id: 'su_dialect' }, [h('option', { value: '', text: '—' })].concat(e.d.map(function (x) { return h('option', { value: x[0], text: SV.lang === 'ar' ? x[1] : x[0] }); }), [h('option', { value: '__other', text: t('su_dialect_other') })]));
-        dTxt = h('input', { id: 'su_dialect_other', maxlength: '80', placeholder: t('su_dialect_type') });
-        function sync() { dTxt.hidden = dSel.value !== '__other'; }
-        dSel.addEventListener('change', sync); sync();
-        dBox.appendChild(SV.field(t('su_dialect'), dSel)); dBox.appendChild(dTxt);
-      }
-      function dialectValue() { return dSel ? (dSel.value === '__other' ? dTxt.value.trim() : dSel.value) : (dTxt ? dTxt.value.trim() : ''); }
       var done = {}; mine.forEach(function (r) { done[r.grp] = 1; });
-      var opts = SV.LANGS.map(function (l) { return h('option', { value: l.k, text: (SV.lang === 'ar' ? l.ar : l.en) + (done[l.k] ? ' ✓' : '') }); });
-      opts.push(h('option', { value: '__new', text: t('su_lang_new') }));
-      var lang = h('select', { id: 'su_lang' }, opts), langNew = h('input', { id: 'su_langnew', maxlength: '60', placeholder: t('su_lang_name') });
-      lang.addEventListener('change', function () { langNew.hidden = lang.value !== '__new'; drawDialect(lang.value); });
-      langNew.hidden = true; drawDialect(lang.value);
+      var ar = SV.lang === 'ar';
+      var groups = SV.LANGS.map(function (l) {
+        var os = l.d.map(function (x) { return h('option', { value: l.k + '|' + x[0], text: (ar ? l.ar : l.en) + ' \u2013 ' + (ar ? x[1] : x[0]) + (done[l.k + ' (' + x[0] + ')'] ? ' \u2713' : '') }); });
+        os.push(h('option', { value: l.k + '|__other', text: (ar ? l.ar : l.en) + ' \u2013 ' + t('su_dialect_any') }));
+        return h('optgroup', { label: ar ? l.ar : l.en }, os);
+      });
+      groups.push(h('optgroup', { label: t('su_lang_new') }, [h('option', { value: '__new', text: t('su_lang_new') })]));
+      var lang = h('select', { id: 'su_lang' }, groups);
+      var langNew = h('input', { id: 'su_langnew', maxlength: '60', placeholder: t('su_lang_name') });
+      var dTxt = h('input', { id: 'su_dialect', maxlength: '80', placeholder: t('su_dialect_type') });
+      function sync() { langNew.hidden = lang.value !== '__new'; dTxt.hidden = !(lang.value === '__new' || /\|__other$/.test(lang.value)); }
+      lang.addEventListener('change', sync); sync();
       var consent = h('input', { type: 'checkbox', id: 'su_consent' });
       var btn = h('button', { class: 'btn', type: 'button', id: 'su_send', text: t('su_send') });
       var msg = h('div');
       btn.addEventListener('click', SV.run(btn, function () {
         SV.clear(msg);
-        var data = {};
+        var data = {}, lk, dia;
         ['name', 'phone', 'gender', 'age', 'country'].forEach(function (k) { var v = String(inp[k].value || '').trim(); if (v) data[k] = v; });
-        var dv = dialectValue(); if (dv) data.dialect = dv;
-        var grp = lang.value === '__new' ? langNew.value.trim() : lang.value;
-        if (!grp || !data.name || !data.gender || !data.age || !data.country || !data.dialect) { msg.appendChild(SV.msg('bad', t('empty'))); return; }
+        if (lang.value === '__new') { lk = langNew.value.trim(); dia = dTxt.value.trim(); }
+        else { var pr = lang.value.split('|'); lk = pr[0]; dia = pr[1] === '__other' ? dTxt.value.trim() : pr[1]; }
+        var grp = lk && dia ? lk + ' (' + dia + ')' : '';
+        data.language = lk; data.dialect = dia;
+        if (!grp || !data.name || !data.gender || !data.age || !data.country) { msg.appendChild(SV.msg('bad', t('empty'))); return; }
         if (!consent.checked) { msg.appendChild(SV.msg('bad', t('su_consent'))); return; }
         return SV.ok(sb.rpc('register_save', { p_group: grp, p_data: data })).then(function () {
           mine = mine.filter(function (r) { return r.grp !== grp; }); mine.unshift({ grp: grp, data: data });
@@ -211,8 +208,8 @@
         });
       }));
       ctx.set(h('div', { class: 'card login' }, h('h1', { text: t('su_title') }), h('p', { class: 'muted', text: t('su_intro') }),
-        SV.field(t('su_lang'), lang), langNew, SV.field(t('su_name'), txt('name')), SV.field(t('su_gender'), inp.gender), SV.field(t('su_age'), txt('age', 'number')),
-        SV.field(t('su_country'), txt('country')), dBox, SV.field(t('su_phone'), txt('phone', 'tel')),
+        SV.field(t('su_lang'), lang), langNew, dTxt, SV.field(t('su_name'), txt('name')), SV.field(t('su_gender'), inp.gender), SV.field(t('su_age'), txt('age', 'number')),
+        SV.field(t('su_country'), txt('country')), SV.field(t('su_phone'), txt('phone', 'tel')),
         h('label', { class: 'chk' }, consent, h('span', { text: t('su_consent') })), msg,
         h('div', { class: 'row', style: 'margin-top:.8rem' }, btn, mine.length ? h('a', { class: 'btn ghost', href: '#/', text: t('nav_home') }) : null)));
     }
@@ -265,7 +262,7 @@
         if (mine && !mine.length && !wrap._hasMem) { SV.go('#/register'); return; }
         if (mine && mine.length) {
           wrap.appendChild(h('div', { class: 'card', id: 'mylangs' }, h('h2', { text: t('reg_mine') }),
-            h('ul', null, mine.map(function (r) { return h('li', { text: SV.langLabel(r.grp) + (r.data && r.data.dialect ? ' · ' + r.data.dialect : '') }); })),
+            h('ul', null, mine.map(function (r) { return h('li', { text: SV.groupLabel(r.grp) }); })),
             h('a', { class: 'btn ghost small', href: '#/register', text: t('su_more') })));
         }
         if (!wrap._hasMem) {

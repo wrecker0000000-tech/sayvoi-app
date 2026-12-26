@@ -449,7 +449,7 @@
   SV.views.pool = function (ctx) {
     return Promise.all([ok(sb().rpc('pool_groups')), ok(sb().from('projects').select('id,name').order('created_at', { ascending: false }))]).then(function (r) {
       var groups = r[0] || [], projects = r[1] || [];
-      var gsel = h('select', { id: 'poolgroup' }, groups.map(function (g) { return h('option', { value: g.grp, text: SV.langLabel(g.grp) + ' (' + g.n + ')' }); }));
+      var gsel = h('select', { id: 'poolgroup' }, groups.map(function (g) { return h('option', { value: g.grp, text: SV.groupLabel(g.grp) + ' (' + g.n + ')' }); }));
       var holder = h('div'), q = h('input', { type: 'search', placeholder: t('pool_search_ph'), id: 'poolq' });
       var psel = h('select', { id: 'poolproj' }, projects.map(function (x) { return h('option', { value: x.id, text: x.name }); }));
       var addBtn = h('button', { class: 'btn', type: 'button', text: t('pool_add') });
@@ -506,15 +506,16 @@
         }, Promise.resolve(0)).then(function (n) { SV.toast(t('added_n', { n: n, skipped: batch.length - n })); chosen = {}; draw(); });
       }));
       var total = groups.reduce(function (n, g) { return n + g.n; }, 0);
-      var dcells = {};
-      var sumTable = groups.length ? SV.table([t('su_lang_col'), t('su_people_col'), t('su_dialects_col')], groups.map(function (g) { var c = h('span', { class: 'muted small', text: '…' }); dcells[g.grp] = c; return [SV.langLabel(g.grp), String(g.n), c]; })) : null;
-      groups.forEach(function (g) {
-        ok(sb().rpc('pool_search', { p_group: g.grp, p_limit: 2000, p_offset: 0 })).then(function (res) {
-          var cnt = {}; ((res && res.rows) || []).forEach(function (x) { var d = x.data && x.data.dialect; if (d) cnt[d] = (cnt[d] || 0) + 1; });
-          var parts = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; }).map(function (k) { return k + ' ' + cnt[k]; });
-          dcells[g.grp].textContent = parts.join(' · ') || '—';
-        }).catch(function () { dcells[g.grp].textContent = ''; });
+      var byLang = {}, order = [];
+      groups.forEach(function (g) { var mm = String(g.grp).match(/^(.+) \((.+)\)$/), lk = mm ? mm[1] : g.grp; if (!byLang[lk]) { byLang[lk] = { n: 0, rows: [] }; order.push(lk); } byLang[lk].n += g.n; byLang[lk].rows.push(g); });
+      var known = SV.LANGS.map(function (x) { return x.k; });
+      order.sort(function (x, y) { var a1 = known.indexOf(x), b1 = known.indexOf(y); return (a1 < 0 ? 99 : a1) - (b1 < 0 ? 99 : b1) || (x < y ? -1 : 1); });
+      var sumRows = [];
+      order.forEach(function (lk) {
+        sumRows.push([h('b', { text: SV.langLabel(lk) }), h('b', { text: String(byLang[lk].n) })]);
+        byLang[lk].rows.forEach(function (g) { sumRows.push([h('span', { style: 'padding-inline-start:1rem', text: SV.groupLabel(g.grp) }), String(g.n)]); });
       });
+      var sumTable = groups.length ? SV.table([t('su_lang_col'), t('su_people_col')], sumRows) : null;
       var el = h('div', null, h('h1', { text: t('pool_title') }), h('p', { class: 'muted', text: t('pool_intro') }),
         groups.length ? h('div', { class: 'card' }, h('h3', { text: t('su_langs_title') }), sumTable, h('p', { class: 'muted small', text: t('su_langs_total') + ': ' + total })) : null,
         groups.length ? h('div', null,
