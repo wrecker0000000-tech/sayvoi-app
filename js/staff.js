@@ -505,6 +505,24 @@
           return pr.then(function (n) { return ok(sb().from('project_members').upsert(ch, { onConflict: 'project_id,email', ignoreDuplicates: true }).select('id')).then(function (d) { return n + d.length; }); });
         }, Promise.resolve(0)).then(function (n) { SV.toast(t('added_n', { n: n, skipped: batch.length - n })); chosen = {}; draw(); });
       }));
+      function csvOf(list, label) {
+        var keys = [], seen = {};
+        list.forEach(function (x) { Object.keys(x.data || {}).forEach(function (k) { if (!seen[k]) { seen[k] = 1; keys.push(k); } }); });
+        return list.map(function (x) { return [label(x), x.email].concat(keys.map(function (k) { return x.data[k]; })).map(SV.csvCell).join(','); });
+      }
+      var exp1 = h('button', { class: 'btn ghost', type: 'button', id: 'pool_export', text: t('pool_export') });
+      exp1.addEventListener('click', function () {
+        var keys = [], seen = {}; filtered.forEach(function (x) { Object.keys(x.data || {}).forEach(function (k) { if (!seen[k]) { seen[k] = 1; keys.push(k); } }); });
+        SV.downloadCsv('speakers-' + String(gsel.value).replace(/[^\w-]+/g, '_') + '.csv', [['Language', 'Email'].concat(keys).map(SV.csvCell).join(',')].concat(csvOf(filtered, function () { return gsel.value; })));
+      });
+      var expAll = h('button', { class: 'btn ghost', type: 'button', id: 'pool_export_all', text: t('pool_export_all') });
+      expAll.addEventListener('click', SV.run(expAll, function () {
+        return Promise.all(groups.map(function (g) { return ok(sb().rpc('pool_search', { p_group: g.grp, p_limit: 2000, p_offset: 0 })).then(function (res) { return ((res && res.rows) || []).map(function (x) { x.__g = g.grp; return x; }); }); })).then(function (parts) {
+          var all = [].concat.apply([], parts), keys = [], seen = {};
+          all.forEach(function (x) { Object.keys(x.data || {}).forEach(function (k) { if (!seen[k]) { seen[k] = 1; keys.push(k); } }); });
+          SV.downloadCsv('speakers-all.csv', [['Language', 'Email'].concat(keys).map(SV.csvCell).join(',')].concat(csvOf(all, function (x) { return x.__g; })));
+        });
+      }));
       var total = groups.reduce(function (n, g) { return n + g.n; }, 0);
       var byLang = {}, order = [];
       groups.forEach(function (g) { var mm = String(g.grp).match(/^(.+) \((.+)\)$/), lk = mm ? mm[1] : g.grp; if (!byLang[lk]) { byLang[lk] = { n: 0, rows: [] }; order.push(lk); } byLang[lk].n += g.n; byLang[lk].rows.push(g); });
@@ -517,9 +535,9 @@
       });
       var sumTable = groups.length ? SV.table([t('su_lang_col'), t('su_people_col')], sumRows) : null;
       var el = h('div', null, h('h1', { text: t('pool_title') }), h('p', { class: 'muted', text: t('pool_intro') }),
-        groups.length ? h('div', { class: 'card' }, h('h3', { text: t('su_langs_title') }), sumTable, h('p', { class: 'muted small', text: t('su_langs_total') + ': ' + total })) : null,
+        groups.length ? h('div', { class: 'card' }, h('h3', { text: t('su_langs_title') }), sumTable, h('p', { class: 'muted small', text: t('su_langs_total') + ': ' + total }), h('div', { class: 'row' }, expAll)) : null,
         groups.length ? h('div', null,
-          h('div', { class: 'card' }, SV.field(t('pool_group'), gsel), SV.field(t('pool_search'), q), filterBox),
+          h('div', { class: 'card' }, SV.field(t('pool_group'), gsel), SV.field(t('pool_search'), q), filterBox, h('div', { class: 'row', style: 'margin-top:.6rem' }, exp1)),
           holder,
           h('div', { class: 'card', style: 'margin-top:1rem' }, h('h3', { text: t('pool_add_title') }), SV.field(t('pool_project'), psel), h('div', { class: 'row', style: 'margin-top:.8rem' }, addBtn, count)))
         : h('div', { class: 'card' }, h('p', { text: t('pool_empty') })));
@@ -569,8 +587,34 @@
       langs.sort(function (a, b) { var x = known.indexOf(a), y = known.indexOf(b); return (x < 0 ? 99 : x) - (y < 0 ? 99 : y) || (a < b ? -1 : 1); });
       var langSel = h('select', { id: 'cap_f_lang' }, [h('option', { value: '', text: t('cap_all') })].concat(langs.map(function (k) { return h('option', { value: k, text: SV.langLabel(k) }); })));
       var out = h('div');
+      var viewSel = h('select', { id: 'cap_view' }, [h('option', { value: 'lang', text: t('cap_by_lang') }), h('option', { value: 'vendor', text: t('cap_by_vendor') })]);
+      var expBtn = h('button', { class: 'btn ghost', type: 'button', id: 'cap_export', text: t('cap_export') });
+      function filtered() {
+        var mx = parseInt(maxSel.value, 10), lf = langSel.value;
+        return rows.filter(function (r) { var mm = String(r.grp).match(/^(.+) \((.+)\)$/), lk = mm ? mm[1] : r.grp; return RANK[r.lead] <= mx && (!lf || lk === lf); });
+      }
+      function split(g) { var mm = String(g).match(/^(.+) \((.+)\)$/); return mm ? [mm[1], mm[2]] : [g, '']; }
+      expBtn.addEventListener('click', function () {
+        function q(v) { v = v == null ? '' : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+        var lines = [['Language', 'Dialect', 'Vendor', 'Phone', 'Email', 'Available', 'Ready within', 'Note'].join(',')];
+        filtered().forEach(function (r) { var s = split(r.grp); lines.push([s[0], s[1], r.name, r.phone, r.email, r.available, r.lead, r.note].map(q).join(',')); });
+        var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+        var a = h('a', { href: URL.createObjectURL(blob), download: 'vendor-capacity.csv' }); document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      });
+      function drawVendors() {
+        var list = filtered(), by = {}, order = [];
+        list.forEach(function (r) { var k = r.email || r.name; if (!by[k]) { by[k] = { name: r.name, phone: r.phone, email: r.email, n: 0, rows: [] }; order.push(k); } by[k].n += r.available; by[k].rows.push(r); });
+        order.sort(function (x, y) { return by[x].name < by[y].name ? -1 : 1; });
+        if (!order.length) { out.appendChild(h('p', { class: 'muted', id: 'cap_empty', text: t('cap_empty') })); return; }
+        order.forEach(function (k) {
+          var v = by[k];
+          var tb = SV.table([t('su_lang_col'), t('cap_count'), t('cap_lead'), t('cap_note')], v.rows.slice().sort(function (a, b) { return a.grp < b.grp ? -1 : 1; }).map(function (r) { return [SV.groupLabel(r.grp), String(r.available), SV.leadLabel(r.lead), r.note || '']; }));
+          out.appendChild(h('details', { class: 'card', style: 'margin:.5rem 0' }, h('summary', null, h('b', { text: v.name }), ' \u00b7 ' + (v.phone || '') + ' \u00b7 ' + (v.email || '') + ' \u00b7 ' + v.rows.length + ' ' + t('cap_langs_n') + ' \u00b7 ' + v.n), tb));
+        });
+      }
       function draw() {
         SV.clear(out);
+        if (viewSel.value === 'vendor') { drawVendors(); return; }
         var mx = parseInt(maxSel.value, 10), lf = langSel.value, by = {}, order = [];
         rows.forEach(function (r) {
           if (RANK[r.lead] > mx) return;
@@ -594,9 +638,9 @@
         });
         out.appendChild(SV.table([t('su_lang_col'), t('cap_total'), t('cap_lead'), t('cap_note')], trs));
       }
-      maxSel.addEventListener('change', draw); langSel.addEventListener('change', draw); draw();
+      maxSel.addEventListener('change', draw); langSel.addEventListener('change', draw); viewSel.addEventListener('change', draw); draw();
       ctx.set(h('div', null, h('h1', { text: t('cap_all_title') }), h('p', { class: 'muted', text: t('cap_all_intro') }),
-        h('div', { class: 'card' }, h('div', { class: 'row' }, SV.field(t('cap_filter_lang'), langSel), SV.field(t('cap_filter_lead'), maxSel)), out)));
+        h('div', { class: 'card' }, h('div', { class: 'row' }, SV.field(t('cap_view'), viewSel), SV.field(t('cap_filter_lang'), langSel), SV.field(t('cap_filter_lead'), maxSel), expBtn), out)));
     });
   };
 })();

@@ -117,6 +117,11 @@
     return (SV.lang === 'ar' ? e.ar : e.en) + ' \u2013 ' + (dd ? (SV.lang === 'ar' ? dd[1] : dd[0]) : m[2]);
   };
   SV.langLabel = function (k) { var x = SV.LANGS.filter(function (l) { return l.k === k; })[0]; return x ? (SV.lang === 'ar' ? x.ar : x.en) : k; };
+  SV.csvCell = function (v) { v = v == null ? '' : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  SV.downloadCsv = function (name, lines) {
+    var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    var a = SV.h('a', { href: URL.createObjectURL(blob), download: name }); document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  };
   SV.LEADS = ['now', '1-2', '3-7', '7+'];
   SV.leadLabel = function (v) { return SV.t({ now: 'lead_now', '1-2': 'lead_12', '3-7': 'lead_37', '7+': 'lead_7p' }[v] || 'lead_now'); };
   // language + dialect picker, shared by the vendor page. value() gives { lk, dia, grp }.

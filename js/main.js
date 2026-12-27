@@ -269,6 +269,19 @@
     var wrap = h('div');
     var staff = SV.isStaff();
     var jobs = [];
+    if (SV.isOwner()) {
+      var sumBox = h('div', { class: 'grid', id: 'ownersum', style: 'grid-template-columns:repeat(auto-fill,minmax(180px,1fr));margin-bottom:1rem' });
+      wrap.appendChild(sumBox);
+      function sumCard(href, n, label) { return h('a', { href: href, class: 'card', style: 'text-decoration:none;color:inherit;margin:0' }, h('div', { style: 'font-size:1.8rem;font-weight:700', text: String(n) }), h('div', { class: 'muted small', text: label })); }
+      jobs.push(Promise.all([SV.ok(sb.rpc('pool_groups')).catch(function () { return []; }), SV.ok(sb.rpc('vendor_capacity_all')).catch(function () { return []; })]).then(function (r) {
+        var g = r[0] || [], v = r[1] || [], seen = {}, cap = 0;
+        v.forEach(function (x) { seen[x.email || x.name] = 1; cap += x.available; });
+        sumBox.appendChild(sumCard('#/pool', g.reduce(function (n, x) { return n + x.n; }, 0), t('sum_people')));
+        sumBox.appendChild(sumCard('#/pool', g.length, t('sum_langs')));
+        sumBox.appendChild(sumCard('#/capacity', Object.keys(seen).length, t('sum_vendors')));
+        sumBox.appendChild(sumCard('#/capacity', cap, t('sum_capacity')));
+      }));
+    }
     if (staff) {
       jobs.push(SV.ok(sb.from('projects').select('*').order('created_at', { ascending: false })).then(function (list) {
         var head = h('div', { class: 'row between' }, h('h1', { text: t('projects') }),
