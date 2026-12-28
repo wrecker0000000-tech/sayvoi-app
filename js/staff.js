@@ -568,8 +568,19 @@
         del.addEventListener('click', SV.run(del, function () { return ok(sb().from('staff_invites').delete().eq('email', i.email)).then(function () { SV.go(location.hash); }); }));
         rows.push([h('span', { class: 'ltr', text: i.email }), SV.chip('', t('role_' + i.staff_role)), SV.chip('warn', t('st_invited')), i.staff_role === 'owner' ? '' : del]);
       });
+      var du = h('input', { type: 'email', dir: 'ltr', id: 'du_email', placeholder: 'name@example.com' });
+      var dub = h('button', { class: 'btn ghost', type: 'button', id: 'du_btn', text: t('du_btn') });
+      dub.addEventListener('click', SV.run(dub, function () {
+        var e = du.value.trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) { SV.toast(t('bad_email')); return; }
+        if (!confirm(t('du_confirm', { email: e }))) return;
+        return ok(sb().rpc('owner_delete_user', { p_email: e })).then(function (r) {
+          SV.toast(t(r === 'deleted' ? 'du_deleted' : 'du_' + r)); if (r === 'deleted') du.value = '';
+        });
+      }));
       ctx.set(h('div', null, h('h1', { text: t('nav_team') }),
         h('div', { class: 'card', style: 'max-width:34rem' }, h('h3', { text: t('add_reviewer') }), h('p', { class: 'muted small', text: t('add_reviewer_hint') }), email, h('div', { style: 'margin-top:.8rem' }, btn)),
+        h('div', { class: 'card', style: 'max-width:34rem;margin-top:1rem' }, h('h3', { text: t('du_title') }), h('p', { class: 'muted small', text: t('du_hint') }), du, h('div', { style: 'margin-top:.8rem' }, dub)),
         SV.table([t('email'), t('role'), t('status'), ''], rows)));
     });
   };
