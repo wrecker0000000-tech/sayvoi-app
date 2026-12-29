@@ -672,13 +672,19 @@
       langs.sort(function (a, b) { var x = known.indexOf(a), y = known.indexOf(b); return (x < 0 ? 99 : x) - (y < 0 ? 99 : y) || (a < b ? -1 : 1); });
       var langSel = h('select', { id: 'cap_f_lang' }, [h('option', { value: '', text: t('cap_all') })].concat(langs.map(function (k) { return h('option', { value: k, text: SV.langLabel(k) }); })));
       var out = h('div');
+      var search = h('input', { type: 'search', id: 'cap_q', placeholder: t('cap_search_ph') });
       var viewSel = h('select', { id: 'cap_view' }, [h('option', { value: 'vendor', text: t('cap_by_vendor') }), h('option', { value: 'lang', text: t('cap_by_lang') })]);
       try { if (localStorage.getItem('sv_cap_view') === 'lang') viewSel.value = 'lang'; } catch (e) {}
       viewSel.addEventListener('change', function () { try { localStorage.setItem('sv_cap_view', viewSel.value); } catch (e) {} });
       var expBtn = h('button', { class: 'btn ghost', type: 'button', id: 'cap_export', text: t('cap_export') });
+      function keyOf(r) { return r.email || r.name; }
       function filtered() {
-        var mx = parseInt(maxSel.value, 10), lf = langSel.value;
-        return rows.filter(function (r) { var mm = String(r.grp).match(/^(.+) \((.+)\)$/), lk = mm ? mm[1] : r.grp; return RANK[r.lead] <= mx && (!lf || lk === lf); });
+        var mx = parseInt(maxSel.value, 10), lf = langSel.value, term = search.value.trim().toLowerCase(), digits = term.replace(/[\s()+-]/g, ''), hit = {};
+        if (term) rows.forEach(function (r) {
+          var text = [r.name, r.email, r.phone, r.grp, SV.groupLabel(r.grp)].join(' ').toLowerCase();
+          if (text.indexOf(term) >= 0 || (/^\d{3,}$/.test(digits) && String(r.phone || '').replace(/\D/g, '').indexOf(digits) >= 0)) hit[keyOf(r)] = 1;
+        });
+        return rows.filter(function (r) { var mm = String(r.grp).match(/^(.+) \((.+)\)$/), lk = mm ? mm[1] : r.grp; return RANK[r.lead] <= mx && (!lf || lk === lf) && (!term || hit[keyOf(r)]); });
       }
       function split(g) { var mm = String(g).match(/^(.+) \((.+)\)$/); return mm ? [mm[1], mm[2]] : [g, '']; }
       expBtn.addEventListener('click', function () {
@@ -705,11 +711,9 @@
       function draw() {
         SV.clear(out);
         if (viewSel.value === 'vendor') { drawVendors(); return; }
-        var mx = parseInt(maxSel.value, 10), lf = langSel.value, by = {}, order = [];
-        rows.forEach(function (r) {
-          if (RANK[r.lead] > mx) return;
+        var by = {}, order = [];
+        filtered().forEach(function (r) {
           var mm = String(r.grp).match(/^(.+) \((.+)\)$/), lk = mm ? mm[1] : r.grp;
-          if (lf && lk !== lf) return;
           if (!by[lk]) { by[lk] = { n: 0, g: {} }; order.push(lk); }
           by[lk].n += r.available; (by[lk].g[r.grp] = by[lk].g[r.grp] || []).push(r);
         });
@@ -728,9 +732,9 @@
         });
         out.appendChild(SV.table([t('su_lang_col'), t('cap_total'), t('cap_lead'), t('cap_note')], trs));
       }
-      maxSel.addEventListener('change', draw); langSel.addEventListener('change', draw); viewSel.addEventListener('change', draw); draw();
+      search.addEventListener('input', draw); maxSel.addEventListener('change', draw); langSel.addEventListener('change', draw); viewSel.addEventListener('change', draw); draw();
       ctx.set(h('div', null, h('h1', { text: t('cap_all_title') }), h('p', { class: 'muted', text: t('cap_all_intro') }),
-        h('div', { class: 'card' }, h('div', { class: 'row' }, SV.field(t('cap_view'), viewSel), SV.field(t('cap_filter_lang'), langSel), SV.field(t('cap_filter_lead'), maxSel), expBtn), out)));
+        h('div', { class: 'card' }, h('div', { class: 'row' }, SV.field(t('cap_search'), search), SV.field(t('cap_view'), viewSel), SV.field(t('cap_filter_lang'), langSel), SV.field(t('cap_filter_lead'), maxSel), expBtn), out)));
     });
   };
 })();
