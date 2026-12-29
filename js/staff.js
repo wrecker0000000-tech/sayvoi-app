@@ -672,7 +672,9 @@
       langs.sort(function (a, b) { var x = known.indexOf(a), y = known.indexOf(b); return (x < 0 ? 99 : x) - (y < 0 ? 99 : y) || (a < b ? -1 : 1); });
       var langSel = h('select', { id: 'cap_f_lang' }, [h('option', { value: '', text: t('cap_all') })].concat(langs.map(function (k) { return h('option', { value: k, text: SV.langLabel(k) }); })));
       var out = h('div');
-      var viewSel = h('select', { id: 'cap_view' }, [h('option', { value: 'lang', text: t('cap_by_lang') }), h('option', { value: 'vendor', text: t('cap_by_vendor') })]);
+      var viewSel = h('select', { id: 'cap_view' }, [h('option', { value: 'vendor', text: t('cap_by_vendor') }), h('option', { value: 'lang', text: t('cap_by_lang') })]);
+      try { if (localStorage.getItem('sv_cap_view') === 'lang') viewSel.value = 'lang'; } catch (e) {}
+      viewSel.addEventListener('change', function () { try { localStorage.setItem('sv_cap_view', viewSel.value); } catch (e) {} });
       var expBtn = h('button', { class: 'btn ghost', type: 'button', id: 'cap_export', text: t('cap_export') });
       function filtered() {
         var mx = parseInt(maxSel.value, 10), lf = langSel.value;
@@ -694,7 +696,10 @@
         order.forEach(function (k) {
           var v = by[k];
           var tb = SV.table([t('su_lang_col'), t('cap_count'), t('cap_lead'), t('cap_note')], v.rows.slice().sort(function (a, b) { return a.grp < b.grp ? -1 : 1; }).map(function (r) { return [SV.groupLabel(r.grp), String(r.available), SV.leadLabel(r.lead), r.note || '']; }));
-          out.appendChild(h('details', { class: 'card', style: 'margin:.5rem 0' }, h('summary', null, h('b', { text: v.name }), ' \u00b7 ' + (v.phone || '') + ' \u00b7 ' + (v.email || '') + ' \u00b7 ' + v.rows.length + ' ' + t('cap_langs_n') + ' \u00b7 ' + v.n), tb));
+          function link(href, text) { return h('a', { href: href, dir: 'ltr', text: text }); }
+          out.appendChild(h('div', { class: 'card', style: 'margin-top:1rem' }, h('h3', { text: v.name }),
+            h('div', { class: 'row' }, v.email ? link('mailto:' + v.email, v.email) : null, v.phone ? link('tel:' + v.phone.replace(/[^\d+]/g, ''), v.phone) : null),
+            h('p', { class: 'muted small', text: v.rows.length + ' ' + t('cap_langs_n') + ' \u00b7 ' + t('cap_total') + ': ' + v.n }), tb));
         });
       }
       function draw() {
