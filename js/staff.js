@@ -689,15 +689,15 @@
       function split(g) { var mm = String(g).match(/^(.+) \((.+)\)$/); return mm ? [mm[1], mm[2]] : [g, '']; }
       expBtn.addEventListener('click', function () {
         function q(v) { v = v == null ? '' : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
-        var lines = [['Language', 'Dialect', 'Vendor', 'Phone', 'Email', 'Available', 'Ready within', 'Note'].join(',')];
-        filtered().forEach(function (r) { var s = split(r.grp); lines.push([s[0], s[1], r.name, r.phone, r.email, r.available, r.lead, r.note].map(q).join(',')); });
+        var lines = [['Language', 'Dialect', 'Vendor', 'Phone', 'Email', 'Available', 'Ready within', 'Note', 'Joined'].join(',')];
+        filtered().forEach(function (r) { var s = split(r.grp); lines.push([s[0], s[1], r.name, r.phone, r.email, r.available, r.lead, r.note, String(r.joined_at || '').slice(0, 10)].map(q).join(',')); });
         var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
         var a = h('a', { href: URL.createObjectURL(blob), download: 'vendor-capacity.csv' }); document.body.appendChild(a); a.click(); document.body.removeChild(a);
       });
       function drawVendors() {
         var list = filtered(), by = {}, order = [];
-        list.forEach(function (r) { var k = r.email || r.name; if (!by[k]) { by[k] = { name: r.name, phone: r.phone, email: r.email, n: 0, rows: [] }; order.push(k); } by[k].n += r.available; by[k].rows.push(r); });
-        order.sort(function (x, y) { return by[x].name < by[y].name ? -1 : 1; });
+        list.forEach(function (r) { var k = r.email || r.name; if (!by[k]) { by[k] = { name: r.name, phone: r.phone, email: r.email, joined: r.joined_at || '', n: 0, rows: [] }; order.push(k); } by[k].n += r.available; by[k].rows.push(r); });
+        order.sort(function (x, y) { var a = by[x].joined, b = by[y].joined; return a !== b ? (a < b ? 1 : -1) : (by[x].name < by[y].name ? -1 : 1); });
         if (!order.length) { out.appendChild(h('p', { class: 'muted', id: 'cap_empty', text: t('cap_empty') })); return; }
         order.forEach(function (k) {
           var v = by[k];
@@ -705,6 +705,7 @@
           function link(href, text) { return h('a', { href: href, dir: 'ltr', text: text }); }
           out.appendChild(h('div', { class: 'card', style: 'margin-top:1rem' }, h('h3', { text: v.name }),
             h('div', { class: 'row' }, v.email ? link('mailto:' + v.email, v.email) : null, v.phone ? link('tel:' + v.phone.replace(/[^\d+]/g, ''), v.phone) : null),
+            v.joined ? h('p', { class: 'small', text: t('cap_joined') + ': ' + new Date(v.joined).toLocaleDateString(SV.lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) }) : null,
             h('p', { class: 'muted small', text: v.rows.length + ' ' + t('cap_langs_n') + ' \u00b7 ' + t('cap_total') + ': ' + v.n }), tb));
         });
       }
