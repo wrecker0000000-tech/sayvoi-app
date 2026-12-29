@@ -23,7 +23,7 @@
     var nav = SV.clear(SV.$('topnav')), here = location.hash || '#/';
     if (!SV.user) return;
     var items = [['#/', t('nav_home')]];
-    if (SV.isOwner()) { items.push(['#/staffing', t('nav_staffing')]); items.push(['#/pool', t('nav_pool')]); items.push(['#/capacity', t('nav_capacity')]); items.push(['#/team', t('nav_team')]); }
+    if (SV.isOwner()) { items.push(['#/pool', t('nav_pool')]); items.push(['#/capacity', t('nav_capacity')]); items.push(['#/team', t('nav_team')]); }
     items.forEach(function (it) {
       var on = it[0] === '#/' ? here === '#/' || here === '' : here.indexOf(it[0]) === 0;
       nav.appendChild(h('a', { href: it[0], class: on ? 'on' : '' , text: it[1] }));

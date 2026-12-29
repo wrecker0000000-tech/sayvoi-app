@@ -36,7 +36,7 @@
     return ok(sb().from('projects').select('*').eq('id', id).maybeSingle()).then(function (p) {
       if (!p) throw new Error(t('not_found'));
       var owner = SV.isOwner();
-      var names = owner ? ['overview', 'sentences', 'people', 'review', 'deliveries', 'settings'] : ['overview', 'review'];
+      var names = owner ? ['overview', 'staffing', 'sentences', 'people', 'review', 'deliveries', 'settings'] : ['overview', 'review'];
       if (names.indexOf(tab) < 0) tab = 'overview';
       var bar = h('div', { class: 'tabs' }, names.map(function (n) {
         return h('a', { href: '#/p/' + id + '/' + n, class: n === tab ? 'on' : '', text: t('tab_' + n) });
@@ -742,10 +742,14 @@
 (function () {
   var SV = window.SV, h = SV.h, t = SV.t;
   var STS = ['requested', 'confirmed', 'delivered', 'cancelled'];
-  SV.views.staffing = function (ctx) {
+  SV.tabs = SV.tabs || {};
+  SV.tabs.staffing = function (body, p) {
+    return SV.views.staffing({ set: function (el) { SV.clear(body).appendChild(el); } }, p);
+  };
+  SV.views.staffing = function (ctx, fixed) {
     var rpc = function (n, a) { return SV.ok(SV.sb.rpc(n, a)); };
     return Promise.all([
-      SV.ok(SV.sb.from('projects').select('id,name').order('created_at', { ascending: false })),
+      fixed ? Promise.resolve([fixed]) : SV.ok(SV.sb.from('projects').select('id,name').order('created_at', { ascending: false })),
       rpc('pool_groups').catch(function () { return []; }),
       rpc('vendor_capacity_all').catch(function () { return []; })
     ]).then(function (r) {
@@ -829,8 +833,8 @@
         SV.downloadCsv('staffing-' + pn.replace(/[^\w\u0600-\u06FF-]+/g, '_') + '.csv', lines);
       });
       psel.addEventListener('change', load); gsel.addEventListener('change', drawEditor);
-      ctx.set(h('div', null, h('h1', { text: t('st_title') }), h('p', { class: 'muted', text: t('st_intro') }),
-        h('div', { class: 'card' }, h('div', { class: 'row' }, SV.field(t('st_project'), psel), SV.field(t('st_group'), gsel), exp)),
+      ctx.set(h('div', null, fixed ? null : h('h1', { text: t('st_title') }), h('p', { class: 'muted', text: t('st_intro') }),
+        h('div', { class: 'card' }, h('div', { class: 'row' }, fixed ? null : SV.field(t('st_project'), psel), SV.field(t('st_group'), gsel), exp)),
         h('h2', { text: t('st_overview') }), over, editor));
       return load();
     });
