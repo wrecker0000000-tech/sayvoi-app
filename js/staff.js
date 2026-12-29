@@ -568,6 +568,41 @@
         del.addEventListener('click', SV.run(del, function () { return ok(sb().from('staff_invites').delete().eq('email', i.email)).then(function () { SV.go(location.hash); }); }));
         rows.push([h('span', { class: 'ltr', text: i.email }), SV.chip('', t('role_' + i.staff_role)), SV.chip('warn', t('st_invited')), i.staff_role === 'owner' ? '' : del]);
       });
+      var bkb = h('button', { class: 'btn ghost', type: 'button', id: 'bk_btn', text: t('bk_btn') });
+      bkb.addEventListener('click', SV.run(bkb, function () {
+        var tables = ['organizations', 'projects', 'project_members', 'profiles', 'pool_profiles', 'vendor_profiles', 'vendor_capacity', 'assignments', 'deliveries', 'delivery_items', 'reviews', 'recordings'];
+        SV.toast(t('bk_busy'));
+        function grab(tb) {
+          var rows = [];
+          function page(from) {
+            return sb().from(tb).select('*').range(from, from + 999).then(function (r) {
+              if (r.error) throw r.error;
+              rows = rows.concat(r.data || []);
+              return (r.data && r.data.length === 1000) ? page(from + 1000) : rows;
+            });
+          }
+          return page(0);
+        }
+        function toCsv(rows) {
+          var cols = []; rows.forEach(function (r) { Object.keys(r).forEach(function (k) { if (cols.indexOf(k) < 0) cols.push(k); }); });
+          var out = [cols.map(SV.csvCell).join(',')];
+          rows.forEach(function (r) { out.push(cols.map(function (k) { var v = r[k]; return SV.csvCell(v !== null && typeof v === 'object' ? JSON.stringify(v) : v); }).join(',')); });
+          return '\ufeff' + out.join('\r\n');
+        }
+        var files = [], notes = ['Sayvoi platform backup', new Date().toISOString(), ''];
+        return tables.reduce(function (pr, tb) {
+          return pr.then(function () {
+            return grab(tb).then(function (rows) { files.push({ name: tb + '.csv', data: toCsv(rows) }); notes.push(tb + ': ' + rows.length + ' rows'); })
+              .catch(function (e) { notes.push(tb + ': NOT EXPORTED (' + (e && e.message || 'error') + ')'); });
+          });
+        }, Promise.resolve()).then(function () {
+          files.push({ name: 'README.txt', data: notes.join('\n') });
+          return SV.zip(files);
+        }).then(function (blob) {
+          var a = h('a', { href: URL.createObjectURL(blob), download: 'sayvoi-backup-' + new Date().toISOString().slice(0, 10) + '.zip' });
+          document.body.appendChild(a); a.click(); document.body.removeChild(a); SV.toast(t('bk_done'));
+        });
+      }));
       var du = h('input', { type: 'email', dir: 'ltr', id: 'du_email', placeholder: 'name@example.com' });
       var dub = h('button', { class: 'btn ghost', type: 'button', id: 'du_btn', text: t('du_btn') });
       dub.addEventListener('click', SV.run(dub, function () {
@@ -581,6 +616,7 @@
       ctx.set(h('div', null, h('h1', { text: t('nav_team') }),
         h('div', { class: 'card', style: 'max-width:34rem' }, h('h3', { text: t('add_reviewer') }), h('p', { class: 'muted small', text: t('add_reviewer_hint') }), email, h('div', { style: 'margin-top:.8rem' }, btn)),
         h('div', { class: 'card', style: 'max-width:34rem;margin-top:1rem' }, h('h3', { text: t('du_title') }), h('p', { class: 'muted small', text: t('du_hint') }), du, h('div', { style: 'margin-top:.8rem' }, dub)),
+        h('div', { class: 'card', style: 'max-width:34rem;margin-top:1rem' }, h('h3', { text: t('bk_title') }), h('p', { class: 'muted small', text: t('bk_hint') }), bkb),
         SV.table([t('email'), t('role'), t('status'), ''], rows)));
     });
   };
