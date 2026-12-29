@@ -23,7 +23,7 @@
     var nav = SV.clear(SV.$('topnav')), here = location.hash || '#/';
     if (!SV.user) return;
     var items = [['#/', t('nav_home')]];
-    if (SV.isOwner()) { items.push(['#/pool', t('nav_pool')]); items.push(['#/capacity', t('nav_capacity')]); items.push(['#/team', t('nav_team')]); }
+    if (SV.isOwner()) { items.push(['#/staffing', t('nav_staffing')]); items.push(['#/pool', t('nav_pool')]); items.push(['#/capacity', t('nav_capacity')]); items.push(['#/team', t('nav_team')]); }
     items.forEach(function (it) {
       var on = it[0] === '#/' ? here === '#/' || here === '' : here.indexOf(it[0]) === 0;
       nav.appendChild(h('a', { href: it[0], class: on ? 'on' : '' , text: it[1] }));
@@ -141,6 +141,7 @@
     else if (p[0] === 'join' && p[1]) v = SV.views.join(ctx, p[1]);
     else if (p[0] === 'register' && !SV.isStaff()) v = SV.views.register(ctx);
     else if (p[0] === 'start' && !SV.isStaff()) v = SV.views.start(ctx);
+    else if (p[0] === 'staffing') v = SV.isOwner() ? SV.views.staffing(ctx) : null;
     else if (p[0] === 'capacity') v = SV.isOwner() ? SV.views.capacityAll(ctx) : (SV.isStaff() ? null : SV.views.capacity(ctx));
     else v = home(ctx);
     Promise.resolve(v).catch(function (e) {

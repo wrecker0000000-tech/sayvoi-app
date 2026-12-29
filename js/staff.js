@@ -570,7 +570,45 @@
       });
       var bkb = h('button', { class: 'btn ghost', type: 'button', id: 'bk_btn', text: t('bk_btn') });
       bkb.addEventListener('click', SV.run(bkb, function () {
-        var tables = ['organizations', 'projects', 'project_members', 'profiles', 'pool_profiles', 'vendor_profiles', 'vendor_capacity', 'assignments', 'deliveries', 'delivery_items', 'reviews', 'recordings'];
+        var tables = ['organizations', 'projects', 'project_members', 'profiles', 'assignments', 'deliveries', 'delivery_items', 'reviews', 'recordings'];
+        var custom = {
+          pool_profiles: function () {
+            return ok(sb().rpc('pool_groups')).then(function (gs) {
+              return (gs || []).reduce(function (pr, g) {
+                return pr.then(function (acc) {
+                  function more(off) {
+                    return ok(sb().rpc('pool_search', { p_group: g.grp, p_limit: 2000, p_offset: off })).then(function (res) {
+                      var rows = (res && res.rows) || [];
+                      rows.forEach(function (x) { var o = { grp: g.grp, email: x.email }; Object.keys(x.data || {}).forEach(function (k) { o[k] = x.data[k]; }); acc.push(o); });
+                      return rows.length === 2000 ? more(off + 2000) : acc;
+                    });
+                  }
+                  return more(0);
+                });
+              }, Promise.resolve([]));
+            });
+          },
+          vendor_capacity: function () { return ok(sb().rpc('vendor_capacity_all')).then(function (r) { return r || []; }); },
+          project_needs: function () { return staffAll().then(function (x) { return x.needs; }); },
+          vendor_requests: function () { return staffAll().then(function (x) { return x.requests; }); }
+        };
+        var staffCache = null;
+        function staffAll() {
+          if (staffCache) return staffCache;
+          staffCache = ok(sb().from('projects').select('id,name')).then(function (ps) {
+            var out = { needs: [], requests: [] };
+            return (ps || []).reduce(function (pr, p) {
+              return pr.then(function () {
+                return ok(sb().rpc('staffing_get', { p_project: String(p.id) })).then(function (d) {
+                  ((d && d.needs) || []).forEach(function (n) { out.needs.push({ project_id: p.id, project: p.name, grp: n.grp, needed: n.needed }); });
+                  ((d && d.requests) || []).forEach(function (q) { out.requests.push({ project_id: p.id, project: p.name, grp: q.grp, vendor: q.name, phone: q.phone, email: q.email, requested: q.requested, status: q.status, note: q.note }); });
+                });
+              });
+            }, Promise.resolve()).then(function () { return out; });
+          });
+          return staffCache;
+        }
+        tables = tables.concat(Object.keys(custom));
         SV.toast(t('bk_busy'));
         function grab(tb) {
           var rows = [];
@@ -581,7 +619,7 @@
               return (r.data && r.data.length === 1000) ? page(from + 1000) : rows;
             });
           }
-          return page(0);
+          return custom[tb] ? custom[tb]() : page(0);
         }
         function toCsv(rows) {
           var cols = []; rows.forEach(function (r) { Object.keys(r).forEach(function (k) { if (cols.indexOf(k) < 0) cols.push(k); }); });
@@ -688,6 +726,104 @@
       maxSel.addEventListener('change', draw); langSel.addEventListener('change', draw); viewSel.addEventListener('change', draw); draw();
       ctx.set(h('div', null, h('h1', { text: t('cap_all_title') }), h('p', { class: 'muted', text: t('cap_all_intro') }),
         h('div', { class: 'card' }, h('div', { class: 'row' }, SV.field(t('cap_view'), viewSel), SV.field(t('cap_filter_lang'), langSel), SV.field(t('cap_filter_lead'), maxSel), expBtn), out)));
+    });
+  };
+})();
+
+(function () {
+  var SV = window.SV, h = SV.h, t = SV.t;
+  var STS = ['requested', 'confirmed', 'delivered', 'cancelled'];
+  SV.views.staffing = function (ctx) {
+    var rpc = function (n, a) { return SV.ok(SV.sb.rpc(n, a)); };
+    return Promise.all([
+      SV.ok(SV.sb.from('projects').select('id,name').order('created_at', { ascending: false })),
+      rpc('pool_groups').catch(function () { return []; }),
+      rpc('vendor_capacity_all').catch(function () { return []; })
+    ]).then(function (r) {
+      var projects = r[0] || [], pool = r[1] || [], caps = r[2] || [];
+      if (!projects.length) { ctx.set(h('div', null, h('h1', { text: t('st_title') }), h('p', { class: 'muted', id: 'st_none', text: t('st_no_projects') }))); return; }
+      var poolN = {}, capN = {}, groups = [];
+      pool.forEach(function (x) { poolN[x.grp] = x.n; if (groups.indexOf(x.grp) < 0) groups.push(x.grp); });
+      caps.forEach(function (x) { capN[x.grp] = (capN[x.grp] || 0) + x.available; if (groups.indexOf(x.grp) < 0) groups.push(x.grp); });
+      var psel = h('select', { id: 'st_project' }, projects.map(function (p) { return h('option', { value: p.id, text: p.name }); }));
+      var data = { needs: [], requests: [] };
+      var over = h('div', { id: 'st_over' }), editor = h('div', { id: 'st_editor' });
+      var gsel = h('select', { id: 'st_group' });
+      function fillGroups() {
+        var all = groups.slice(); data.needs.forEach(function (n) { if (all.indexOf(n.grp) < 0) all.push(n.grp); });
+        all.sort(); var cur = gsel.value; SV.clear(gsel);
+        gsel.appendChild(h('option', { value: '', text: t('st_pick') }));
+        all.forEach(function (g) { gsel.appendChild(h('option', { value: g, text: SV.groupLabel(g) })); });
+        gsel.value = all.indexOf(cur) >= 0 ? cur : '';
+      }
+      function need(g) { var n = data.needs.filter(function (x) { return x.grp === g; })[0]; return n ? n.needed : 0; }
+      function sums(g) {
+        var asked = 0, conf = 0;
+        data.requests.forEach(function (q) { if (q.grp !== g || q.status === 'cancelled') return; asked += q.requested; if (q.status === 'confirmed' || q.status === 'delivered') conf += q.requested; });
+        return { asked: asked, conf: conf };
+      }
+      function load() {
+        return rpc('staffing_get', { p_project: psel.value }).then(function (d) { data = d || { needs: [], requests: [] }; fillGroups(); drawOver(); drawEditor(); });
+      }
+      function drawOver() {
+        SV.clear(over);
+        var gs = []; data.needs.forEach(function (n) { gs.push(n.grp); }); data.requests.forEach(function (q) { if (gs.indexOf(q.grp) < 0) gs.push(q.grp); });
+        gs.sort();
+        if (!gs.length) { over.appendChild(h('p', { class: 'muted', id: 'st_empty', text: t('st_empty') })); return; }
+        var rows = gs.map(function (g) {
+          var s = sums(g), a = h('a', { href: '#', text: SV.groupLabel(g) });
+          a.addEventListener('click', function (e) { e.preventDefault(); gsel.value = g; drawEditor(); });
+          return [a, String(need(g)), String(s.asked), String(s.conf), String(poolN[g] || 0), String(capN[g] || 0)];
+        });
+        over.appendChild(SV.table([t('st_group'), t('st_col_needed'), t('st_col_req'), t('st_col_conf'), t('st_col_free'), t('st_col_cap')], rows));
+      }
+      function drawEditor() {
+        SV.clear(editor);
+        var g = gsel.value; if (!g) return;
+        var ni = h('input', { type: 'number', min: '0', max: '100000', id: 'st_needed', value: String(need(g) || '') });
+        var nb = h('button', { class: 'btn', type: 'button', id: 'st_need_save', text: t('st_save') });
+        nb.addEventListener('click', SV.run(nb, function () {
+          return rpc('staffing_need_set', { p_project: psel.value, p_group: g, p_needed: parseInt(ni.value, 10) || 0 }).then(function () { SV.toast(t('st_saved')); return load(); });
+        }));
+        var s = sums(g), n = need(g);
+        editor.appendChild(h('div', { class: 'card' }, h('h3', { text: SV.groupLabel(g) }),
+          h('div', { class: 'row' }, SV.field(t('st_needed'), ni), nb),
+          h('p', { class: 'muted small', id: 'st_total', text: t('st_total', { a: n, b: s.asked, c: s.conf, d: Math.max(0, n - s.conf) }) }),
+          h('p', { class: 'muted small', id: 'st_freel', text: t('st_freel', { n: poolN[g] || 0 }) })));
+        var box = h('div', { class: 'card', style: 'margin-top:1rem' }, h('h3', { text: t('st_vendors') }));
+        editor.appendChild(box);
+        return rpc('staffing_vendors', { p_group: g }).then(function (vs) {
+          if (gsel.value !== g) return;
+          if (!vs.length) { box.appendChild(h('p', { class: 'muted', id: 'st_no_vendors', text: t('st_no_vendors') })); return; }
+          var trs = vs.map(function (v, i) {
+            var cur = data.requests.filter(function (q) { return q.vendor_id === v.vendor_id && q.grp === g; })[0];
+            var inp = h('input', { type: 'number', min: '0', max: '100000', id: 'st_req_' + i, value: cur ? String(cur.requested) : '', style: 'width:6rem' });
+            var sel = h('select', { id: 'st_status_' + i }, STS.map(function (x) { return h('option', { value: x, text: t('st_s_' + x) }); }));
+            sel.value = cur ? cur.status : 'requested';
+            var sb = h('button', { class: 'btn ghost small', type: 'button', id: 'st_save_' + i, text: t('st_save') });
+            sb.addEventListener('click', SV.run(sb, function () {
+              return rpc('staffing_request_set', { p_project: psel.value, p_vendor: v.vendor_id, p_group: g, p_requested: parseInt(inp.value, 10) || 0, p_status: sel.value, p_note: null }).then(function () { SV.toast(t('st_saved')); return load(); });
+            }));
+            return [h('span', null, h('b', { text: v.name }), h('div', { class: 'muted small ltr', text: [v.phone, v.email].filter(Boolean).join(' \u00b7 ') })), String(v.available) + ' \u00b7 ' + SV.leadLabel(v.lead), inp, sel, sb];
+          });
+          box.appendChild(SV.table([t('st_col_vendor'), t('st_col_avail'), t('st_col_ask'), t('st_col_status'), ''], trs));
+        });
+      }
+      var exp = h('button', { class: 'btn ghost', type: 'button', id: 'st_export', text: t('st_export') });
+      exp.addEventListener('click', function () {
+        var lines = [['Project', 'Language', 'Dialect', 'Needed', 'Vendor', 'Phone', 'Email', 'Asked', 'Status', 'Note'].join(',')];
+        var pn = psel.options[psel.selectedIndex].text;
+        function sp(g) { var m = String(g).match(/^(.+) \((.+)\)$/); return m ? [m[1], m[2]] : [g, '']; }
+        var seen = {};
+        data.requests.forEach(function (q) { seen[q.grp] = 1; var s = sp(q.grp); lines.push([pn, s[0], s[1], need(q.grp), q.name, q.phone, q.email, q.requested, q.status, q.note].map(SV.csvCell).join(',')); });
+        data.needs.forEach(function (n) { if (seen[n.grp]) return; var s = sp(n.grp); lines.push([pn, s[0], s[1], n.needed, '', '', '', '', '', ''].map(SV.csvCell).join(',')); });
+        SV.downloadCsv('staffing-' + pn.replace(/[^\w\u0600-\u06FF-]+/g, '_') + '.csv', lines);
+      });
+      psel.addEventListener('change', load); gsel.addEventListener('change', drawEditor);
+      ctx.set(h('div', null, h('h1', { text: t('st_title') }), h('p', { class: 'muted', text: t('st_intro') }),
+        h('div', { class: 'card' }, h('div', { class: 'row' }, SV.field(t('st_project'), psel), SV.field(t('st_group'), gsel), exp)),
+        h('h2', { text: t('st_overview') }), over, editor));
+      return load();
     });
   };
 })();
