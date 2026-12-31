@@ -234,6 +234,7 @@
     var steps = ['gd_s1', 'gd_s2', 'gd_s3', 'gd_s4', 'gd_s5', 'gd_s6', 'gd_s7', 'gd_s8'], fails = ['gd_f1', 'gd_f2', 'gd_f3'];
     ctx.set(h('div', { id: 'guide' },
       h('h1', { text: t('gd_title') }), h('p', { class: 'muted', text: t('gd_intro') }),
+      h('div', { class: 'card' }, h('video', { id: 'gd_video', controls: '', playsinline: '', preload: 'metadata', src: 'media/guide-' + (SV.lang === 'ar' ? 'ar' : 'en') + '.mp4', style: 'width:100%;max-height:70vh;border-radius:8px;background:#000' })),
       h('div', { class: 'card' }, h('h2', { text: t('gd_h1') }), h('p', { text: t('gd_p1') })),
       h('div', { class: 'card' }, h('h2', { text: t('gd_h2') }), h('ol', null, steps.map(function (k) { return h('li', { style: 'margin:.5rem 0', text: t(k) }); }))),
       h('div', { class: 'card' }, h('h2', { text: t('gd_h3') }), h('ul', null, fails.map(function (k) { return h('li', { style: 'margin:.4rem 0', text: t(k) }); }))),
