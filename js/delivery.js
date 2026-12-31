@@ -55,16 +55,16 @@
       if (opts.each) parts = groups.map(function (g) { return g.rows; });
 
       var fields = visibleFields(p, asClient);
-      var cols = ['delivery', 'code', 'name'].concat(fields.map(function (f) { return f.label || f.key; }), ['position', 'sentence'].concat(SV.speedOn(p) ? ['speed'] : [], ['file', 'duration_s', 'sample_rate', 'format']));
+      var cols = ['delivery', 'code'].concat(asClient ? [] : ['name'], fields.map(function (f) { return f.label || f.key; }), ['position', 'sentence'].concat(SV.speedOn(p) ? ['speed'] : [], ['file', 'duration_s', 'sample_rate', 'format']));
       function sheetRows(rs) {
         return rs.map(function (r) {
-          return [r.delivery, r.code, r.name].concat(fields.map(function (f) { return (r.fields || {})[f.key]; }),
+          return [r.delivery, r.code].concat(asClient ? [] : [r.name], fields.map(function (f) { return (r.fields || {})[f.key]; }),
             [r.position, r.sentence].concat(SV.speedOn(p) ? [SV.speedOf(p, r.position)] : [], [r._file, r.duration_ms == null ? '' : (r.duration_ms / 1000).toFixed(2), r.sample_rate, r.format]));
         });
       }
       function consentRows(rs) {
         var seen = {}, out = [];
-        rs.forEach(function (r) { if (seen[r.code]) return; seen[r.code] = 1; out.push([r.code, r.name, r.signed_name, r.consent_at, r.consent_version]); });
+        rs.forEach(function (r) { if (seen[r.code]) return; seen[r.code] = 1; out.push(asClient ? [r.code, r.consent_at, r.consent_version] : [r.code, r.name, r.signed_name, r.consent_at, r.consent_version]); });
         return out;
       }
       var base = 'delivery-' + SV.pad(d.number, 2) + '-' + (SV.slug(d.name) || 'files');
@@ -82,7 +82,7 @@
           return Promise.all([worker(), worker(), worker(), worker()]).then(function () {
             if (failed.length) throw new Error(t('dl_failed', { n: failed.length, list: failed.slice(0, 3).join(', ') }));
             files.push({ name: 'data_sheet.csv', data: SV.csv(cols, sheetRows(part)) });
-            files.push({ name: 'consent_records.csv', data: SV.csv(['code', 'name', 'signed_name', 'consent_at', 'consent_version'], consentRows(part)) });
+            files.push({ name: 'consent_records.csv', data: SV.csv(asClient ? ['code', 'consent_at', 'consent_version'] : ['code', 'name', 'signed_name', 'consent_at', 'consent_version'], consentRows(part)) });
             if (p.settings && p.settings.consent_text) files.push({ name: 'consent_text.txt', data: 'Version ' + (p.settings.consent_version || '1') + '\r\n\r\n' + p.settings.consent_text + '\r\n' });
             say(t('dl_zipping', { part: pi + 1, parts: total }));
             return SV.zip(files);
@@ -98,9 +98,10 @@
   SV.downloadSheet = function (d, p, asClient) {
     return SV.fetchAll(function () { return sb().rpc('delivery_sheet', { p_delivery: d.id, p_as_client: asClient !== false }); }).then(function (rows) {
       var fields = visibleFields(p, asClient !== false), naming = (p.settings && p.settings.naming) || '{code}_{position}';
-      var cols = ['delivery', 'code', 'name'].concat(fields.map(function (f) { return f.label || f.key; }), ['position', 'sentence'].concat(SV.speedOn(p) ? ['speed'] : [], ['file', 'duration_s', 'sample_rate', 'format']));
+      var hideName = asClient !== false;
+      var cols = ['delivery', 'code'].concat(hideName ? [] : ['name'], fields.map(function (f) { return f.label || f.key; }), ['position', 'sentence'].concat(SV.speedOn(p) ? ['speed'] : [], ['file', 'duration_s', 'sample_rate', 'format']));
       var out = rows.map(function (r) {
-        return [r.delivery, r.code, r.name].concat(fields.map(function (f) { return (r.fields || {})[f.key]; }),
+        return [r.delivery, r.code].concat(hideName ? [] : [r.name], fields.map(function (f) { return (r.fields || {})[f.key]; }),
           [r.position, r.sentence].concat(SV.speedOn(p) ? [SV.speedOf(p, r.position)] : [], [SV.fileName(naming, SV.fileVars(p, r)) + '.' + (r.format || 'wav'),
             r.duration_ms == null ? '' : (r.duration_ms / 1000).toFixed(2), r.sample_rate, r.format]));
       });
@@ -139,12 +140,13 @@
     ]).then(function (r) {
       var rows = r[0], recBy = {}; r[1].forEach(function (x) { recBy[x.storage_path] = x; });
       var shown = rows.slice(0, 300);
-      var head = ['code', 'name'].map(function (k) { return t(k); }).concat(fields.map(function (f) { return f.label || f.key; }), ['#', t('sentence'), '']);
+      var showName = opts.asClient === false;
+      var head = (showName ? ['code', 'name'] : ['code']).map(function (k) { return t(k); }).concat(fields.map(function (f) { return f.label || f.key; }), ['#', t('sentence'), '']);
       if (opts.review) head.push(t('your_review'));
       var trs = shown.map(function (x) {
         var audio = h('div'), play = h('button', { class: 'btn ghost small', type: 'button', text: t('play') });
         play.addEventListener('click', SV.run(play, function () { return SV.signedUrl(x.storage_path).then(function (u) { SV.clear(audio).appendChild(h('audio', { controls: true, autoplay: true, src: u })); }); }));
-        var cells = [h('span', { class: 'ltr', text: x.code }), x.name || ''].concat(fields.map(function (f) { return String((x.fields || {})[f.key] == null ? '' : x.fields[f.key]); }),
+        var cells = [h('span', { class: 'ltr', text: x.code })].concat(showName ? [x.name || ''] : [], fields.map(function (f) { return String((x.fields || {})[f.key] == null ? '' : x.fields[f.key]); }),
           [String(x.position), h('span', { dir: 'auto', text: x.sentence }), h('div', null, play, audio)]);
         if (opts.review) {
           var rc = recBy[x.storage_path], cell = h('div');
