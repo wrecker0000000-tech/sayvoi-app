@@ -342,7 +342,7 @@
       var mine = res[res.length - 2], vend = res[res.length - 1];
       if (!staff) {
         if (mine && !mine.length && !wrap._hasMem && !vend) { SV.go('#/start'); return; }
-        if (!vend) {
+        {
           wrap.insertBefore(h('div', { class: 'card', id: 'startcard' }, h('h2', { text: t('gd_card_title') }), h('p', { class: 'muted', text: t('gd_card_p') }),
             wrap._hasMem ? null : h('p', { id: 'gd_none', text: t('gd_none') }), h('a', { class: 'btn', id: 'gd_open', href: '#/guide', text: t('gd_card_btn') })), wrap.firstChild);
         }
