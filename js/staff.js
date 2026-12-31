@@ -229,7 +229,7 @@
         return [h('span', { class: 'ltr', text: m.code || '' }), h('span', { class: 'ltr', text: m.email }), SV.chip('', t('role_' + m.role)),
           m.consent_at ? SV.chip('ok', t('signed')) : SV.chip('', t('st_' + m.status)),
           m.role === 'participant' && pr ? pr.submitted + ' / ' + pr.assigned : '',
-          SV.isOwner() && !m.consent_at ? del : ''];
+          SV.isOwner() ? h('span', { class: 'row' }, h('a', { class: 'btn ghost small', href: '#/p/' + p.id + '/as/' + m.id, text: t('va_btn') }), m.consent_at ? '' : del) : ''];
       });
       var el = h('div', null,
         SV.isOwner() ? h('div', { class: 'card' }, h('h3', { text: t('add_people') }), h('p', { class: 'muted small', text: t('add_people_hint') }),

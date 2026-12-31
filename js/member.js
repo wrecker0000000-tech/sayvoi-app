@@ -44,6 +44,25 @@
     });
   };
 
+  // Owner-only, read-only: see the screen of one real member (speaker or client). Reads with the owner's own permissions; nothing is written.
+  SV.views.viewAs = function (ctx, pid, mid) {
+    return Promise.all([
+      ok(sb().from('project_members').select('*').eq('id', mid).eq('project_id', pid).maybeSingle()),
+      ok(sb().from('projects').select('*').eq('id', pid).maybeSingle())
+    ]).then(function (r) {
+      var m = r[0], p = r[1];
+      if (!m || !p) throw new Error(t('not_found'));
+      m = Object.assign({}, m, { _ro: true, _poolLoaded: true, _pool: {} });
+      var pctx = { tok: ctx.tok, live: ctx.live, set: function (node) {
+        ctx.set(h('div', null, h('div', { class: 'msg info', id: 'va_banner', style: 'max-width:44rem;margin:0 auto 1rem' },
+          t('va_banner', { who: (m.code || '') + ' ' + (m.email || '') + ' (' + t('role_' + m.role) + ')' }), ' ',
+          h('a', { href: '#/p/' + p.id + '/people', text: t('pv_exit') })), node));
+      } };
+      if (m.role === 'client') return SV.clientView(pctx, m, p);
+      return m.consent_at ? recorder(pctx, m, p) : onboarding(pctx, m, p);
+    });
+  };
+
   // ---------- profile and consent ----------
   function onboarding(ctx, m, p) {
     var S = p.settings || {}, fields = S.profile_fields || [], inputs = {}, group = (S.pool_group || '').trim();
@@ -91,6 +110,10 @@
         if (group && keep.checked) return ok(sb().rpc('pool_save', { p_group: group, p_data: prof })).catch(function () { /* saving to the pool must never block the participant */ });
       }).then(function () { SV.go('#/m/' + m.id); });
     }));
+    if (m._ro) {
+      form.querySelectorAll('input,select,button').forEach(function (e) { e.disabled = true; });
+      form.insertBefore(SV.msg('warn', t('va_unsigned')), form.firstChild.nextSibling);
+    }
     ctx.set(form);
     return Promise.resolve();
   }
@@ -110,6 +133,12 @@
       SV.fetchAll(function () { return sb().from('sentences').select('id,position,text').eq('project_id', p.id).order('position'); }),
       m._preview ? Promise.resolve([]) : SV.fetchAll(function () { return sb().from('recordings').select('id,sentence_id,take,status,reason,duration_ms').eq('member_id', m.id).eq('superseded', false).order('created_at'); })
     ]).then(function (r) {
+      if (!m._ro) return r;
+      return SV.fetchAll(function () { return sb().from('assignments').select('sentence_id').eq('member_id', m.id); }).then(function (a) {
+        var mine = {}; a.forEach(function (x) { mine[x.sentence_id] = 1; });
+        return [r[0].filter(function (s) { return mine[s.id]; }), r[1]];
+      }, function () { return r; });
+    }).then(function (r) {
       var recBy = {}; r[1].forEach(function (x) { recBy[x.sentence_id] = x; });
       var items = r[0].map(function (s) { return { s: s, rec: recBy[s.id] || null }; });
       var active = p.status === 'active';
@@ -163,7 +192,8 @@
           card.appendChild(h('div', { class: 'center' }, SV.statusChip(it.rec.status), it.rec.reason ? h('div', { class: 'msg bad', text: t('reason') + ': ' + it.rec.reason }) : null));
         }
         var ctl = h('div', { class: 'center', style: 'margin-top:1rem' });
-        if (!active) { ctl.appendChild(h('p', { class: 'muted', text: t('project_closed') })); }
+        if (m._ro) { ctl.appendChild(h('p', { class: 'muted', text: t('va_ro') })); }
+        else if (!active) { ctl.appendChild(h('p', { class: 'muted', text: t('project_closed') })); }
         else if (it.rec && it.rec.status === 'accepted' && state === 'idle') { ctl.appendChild(h('p', { class: 'muted', text: t('accepted_final') })); }
         else if (state === 'idle') {
           ctl.appendChild(h('button', { class: 'btn big', type: 'button', text: it.rec ? t('record_again') : t('record'), onclick: start }));

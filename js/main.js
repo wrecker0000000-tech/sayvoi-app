@@ -134,7 +134,8 @@
     var ctx = { tok: tok, set: function (node) { if (SV.nav === tok) { SV.clear(main).appendChild(node); window.scrollTo(0, 0); } }, live: function () { return SV.nav === tok; } };
     SV.clear(main).appendChild(h('p', { class: 'muted center', style: 'margin-top:3rem', text: '…' }));
     var v;
-    if (p[0] === 'p' && p[1] && p[2] === 'preview' && SV.isStaff()) v = SV.views.preview(ctx, p[1]);
+    if (p[0] === 'p' && p[1] && p[2] === 'as' && p[3] && SV.isOwner()) v = SV.views.viewAs(ctx, p[1], p[3]);
+    else if (p[0] === 'p' && p[1] && p[2] === 'preview' && SV.isStaff()) v = SV.views.preview(ctx, p[1]);
     else if (p[0] === 'p' && p[1] && SV.isStaff()) v = SV.views.project(ctx, p[1], p[2] || 'overview');
     else if (p[0] === 'new' && SV.isOwner()) v = SV.views.newProject(ctx);
     else if (p[0] === 'team' && SV.isOwner()) v = SV.views.team(ctx);
