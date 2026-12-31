@@ -29,6 +29,21 @@
     });
   };
 
+  // Staff-only preview: what a brand-new speaker sees in this project. Nothing is read from or written to any person's data.
+  SV.views.preview = function (ctx, pid) {
+    return ok(sb().from('projects').select('*').eq('id', pid).maybeSingle()).then(function (p) {
+      if (!p) throw new Error(t('not_found'));
+      var fake = { id: 'preview', project_id: p.id, code: 'PREVIEW', role: 'participant', consent_at: null, _preview: true, _poolLoaded: true, _pool: {} };
+      var pctx = { tok: ctx.tok, live: ctx.live, set: function (node) {
+        ctx.set(h('div', null, h('div', { class: 'msg info', id: 'pv_banner', style: 'max-width:44rem;margin:0 auto 1rem' }, t('pv_banner'), ' ',
+          h('a', { href: '#/p/' + p.id, text: t('pv_exit') })), node));
+      } };
+      pctx.start = function () { return fake.consent_at ? recorder(pctx, fake, p) : onboarding(pctx, fake, p); };
+      fake._next = function () { return recorder(pctx, fake, p); };
+      return pctx.start();
+    });
+  };
+
   // ---------- profile and consent ----------
   function onboarding(ctx, m, p) {
     var S = p.settings || {}, fields = S.profile_fields || [], inputs = {}, group = (S.pool_group || '').trim();
@@ -71,6 +86,7 @@
       if (missing) { SV.toast(t('fill_required')); return; }
       if (prof.age != null && prof.age < 18) { SV.toast(t('age_18')); return; }
       if (!agree.checked || !sig.value.trim()) { SV.toast(t('need_consent')); return; }
+      if (m._preview) { m.consent_at = new Date().toISOString(); SV.toast(t('pv_saved')); return m._next(); }
       return ok(sb().rpc('submit_profile', { p_member: m.id, p_profile: prof, p_signature: sig.value.trim(), p_agree: true })).then(function () {
         if (group && keep.checked) return ok(sb().rpc('pool_save', { p_group: group, p_data: prof })).catch(function () { /* saving to the pool must never block the participant */ });
       }).then(function () { SV.go('#/m/' + m.id); });
@@ -92,7 +108,7 @@
     var S = p.settings || {}, A = S.audio || {}, maxS = +(A.max_seconds || 10);
     return Promise.all([
       SV.fetchAll(function () { return sb().from('sentences').select('id,position,text').eq('project_id', p.id).order('position'); }),
-      SV.fetchAll(function () { return sb().from('recordings').select('id,sentence_id,take,status,reason,duration_ms').eq('member_id', m.id).eq('superseded', false).order('created_at'); })
+      m._preview ? Promise.resolve([]) : SV.fetchAll(function () { return sb().from('recordings').select('id,sentence_id,take,status,reason,duration_ms').eq('member_id', m.id).eq('superseded', false).order('created_at'); })
     ]).then(function (r) {
       var recBy = {}; r[1].forEach(function (x) { recBy[x.sentence_id] = x; });
       var items = r[0].map(function (s) { return { s: s, rec: recBy[s.id] || null }; });
@@ -202,6 +218,10 @@
       }
       function doSave() {
         var it = items[cur], mine = info; state = 'saving'; drawStage();
+        if (m._preview) {
+          it.rec = { id: 'preview', sentence_id: it.s.id, take: 1, status: 'submitted', reason: null, duration_ms: mine.ms }; resetTake(); SV.toast(t('pv_saved'));
+          cur = pickNext(cur + 1); drawHead(); drawStage(); drawList(); return Promise.resolve();
+        }
         var path = p.id + '/' + m.id + '/' + it.s.id + '_' + Date.now() + '.wav';
         return sb().storage.from('recordings').upload(path, mine.blob, { contentType: 'audio/wav', upsert: false }).then(function (u) {
           if (u.error) throw u.error;

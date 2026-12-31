@@ -62,6 +62,7 @@
       var s = r[0], rows = r[1], nSent = r[2], el = h('div');
       if (SV.isOwner() && !nSent) el.appendChild(h('div', { class: 'msg warn' }, t('todo_sentences'), ' ', h('a', { href: '#/p/' + p.id + '/sentences', text: t('tab_sentences') })));
       if (SV.isOwner() && !s.participants) el.appendChild(h('div', { class: 'msg warn' }, t('todo_people'), ' ', h('a', { href: '#/p/' + p.id + '/people', text: t('tab_people') })));
+      el.appendChild(h('div', { style: 'margin-bottom:.8rem' }, h('a', { class: 'btn ghost small', id: 'pv_open', href: '#/p/' + p.id + '/preview', text: t('pv_btn') })));
       el.appendChild(h('div', { class: 'grid' },
         SV.stat(s.participants + (p.target_participants ? ' / ' + p.target_participants : ''), t('st_participants')),
         SV.stat(s.signed, t('st_signed')), SV.stat(nSent, t('st_sentences')), SV.stat(s.recordings, t('st_recordings')),
