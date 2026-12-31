@@ -1,0 +1,23 @@
+# Sends one small request to Supabase every day so the free project is not paused for inactivity.
+# Uses only the public (publishable) key that is already in the app. No secrets are needed.
+name: keepalive
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase
+        env:
+          URL: https://bqanyocnjsxyfouynadq.supabase.co
+          KEY: sb_publishable_LdcbHS0szlQW4J6p3aNTfA_zUFer7Hv
+        run: |
+          set -u
+          for path in "/rest/v1/organizations?select=id&limit=1" "/auth/v1/health"; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -H "apikey: $KEY" "$URL$path" || echo 000)
+            echo "$path -> $code"
+            if [ "$code" = "000" ] || [ "${code:0:1}" = "5" ]; then echo "Supabase did not answer properly"; exit 1; fi
+          done
