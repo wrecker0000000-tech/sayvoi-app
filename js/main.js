@@ -24,6 +24,7 @@
     if (!SV.user) return;
     var items = [['#/', t('nav_home')]];
     if (SV.isOwner()) { items.push(['#/pool', t('nav_pool')]); items.push(['#/capacity', t('nav_capacity')]); items.push(['#/team', t('nav_team')]); }
+    items.push(['#/guide', t('nav_guide')]);
     items.forEach(function (it) {
       var on = it[0] === '#/' ? here === '#/' || here === '' : here.indexOf(it[0]) === 0;
       nav.appendChild(h('a', { href: it[0], class: on ? 'on' : '' , text: it[1] }));
@@ -141,6 +142,7 @@
     else if (p[0] === 'join' && p[1]) v = SV.views.join(ctx, p[1]);
     else if (p[0] === 'register' && !SV.isStaff()) v = SV.views.register(ctx);
     else if (p[0] === 'start' && !SV.isStaff()) v = SV.views.start(ctx);
+    else if (p[0] === 'guide') v = SV.views.guide(ctx);
     else if (p[0] === 'staffing') v = SV.isOwner() ? SV.views.staffing(ctx) : null;
     else if (p[0] === 'capacity') v = SV.isOwner() ? SV.views.capacityAll(ctx) : (SV.isStaff() ? null : SV.views.capacity(ctx));
     else v = home(ctx);
@@ -224,6 +226,19 @@
       h('div', { class: 'row', style: 'margin-top:.8rem' },
         h('a', { class: 'btn', id: 'choose_person', href: '#/register', text: t('start_person') }),
         h('a', { class: 'btn ghost', id: 'choose_vendor', href: '#/capacity', text: t('start_vendor') }))));
+    return Promise.resolve();
+  };
+
+  // ---- speaker guide ----
+  SV.views.guide = function (ctx) {
+    var steps = ['gd_s1', 'gd_s2', 'gd_s3', 'gd_s4', 'gd_s5', 'gd_s6', 'gd_s7', 'gd_s8'], fails = ['gd_f1', 'gd_f2', 'gd_f3'];
+    ctx.set(h('div', { id: 'guide' },
+      h('h1', { text: t('gd_title') }), h('p', { class: 'muted', text: t('gd_intro') }),
+      h('div', { class: 'card' }, h('h2', { text: t('gd_h1') }), h('p', { text: t('gd_p1') })),
+      h('div', { class: 'card' }, h('h2', { text: t('gd_h2') }), h('ol', null, steps.map(function (k) { return h('li', { style: 'margin:.5rem 0', text: t(k) }); }))),
+      h('div', { class: 'card' }, h('h2', { text: t('gd_h3') }), h('ul', null, fails.map(function (k) { return h('li', { style: 'margin:.4rem 0', text: t(k) }); }))),
+      h('div', { class: 'card' }, h('h2', { text: t('gd_h4') }), h('p', { text: t('gd_p4') }), h('a', { href: 'https://sayvoi.com/data-handling/', target: '_blank', rel: 'noopener', text: t('gd_data_link') })),
+      h('a', { class: 'btn ghost', href: '#/', text: t('gd_back') })));
     return Promise.resolve();
   };
 
@@ -324,6 +339,10 @@
       var mine = res[res.length - 2], vend = res[res.length - 1];
       if (!staff) {
         if (mine && !mine.length && !wrap._hasMem && !vend) { SV.go('#/start'); return; }
+        if (!vend) {
+          wrap.insertBefore(h('div', { class: 'card', id: 'startcard' }, h('h2', { text: t('gd_card_title') }), h('p', { class: 'muted', text: t('gd_card_p') }),
+            wrap._hasMem ? null : h('p', { id: 'gd_none', text: t('gd_none') }), h('a', { class: 'btn', id: 'gd_open', href: '#/guide', text: t('gd_card_btn') })), wrap.firstChild);
+        }
         if (vend) wrap.appendChild(h('div', { class: 'card', id: 'mycap' }, h('h2', { text: t('cap_card') + ' \u2013 ' + vend.name }), h('a', { class: 'btn ghost small', href: '#/capacity', text: t('cap_title') })));
         if (mine && mine.length) {
           wrap.appendChild(h('div', { class: 'card', id: 'mylangs' }, h('h2', { text: t('reg_mine') }),
