@@ -17,6 +17,24 @@
     var fMe = h('input', { type: 'text', id: 'st_me', dir: 'ltr', placeholder: 'id of THIS account in its project' });
     var fPm = h('input', { type: 'text', id: 'st_pm', dir: 'ltr', placeholder: 'id of this account\'s own project' });
     var btn = h('button', { class: 'btn', id: 'st_go', type: 'button', text: 'Run the test' });
+    var vbtn = h('button', { class: 'btn ghost', id: 'st_vgo', type: 'button', text: 'Run the vendor test' });
+
+    function runTests(tests, mode) {
+  var fails = 0, body = [];
+  return tests.reduce(function (pr, tc) {
+    return pr.then(function () {
+      return Promise.resolve().then(tc[2]).catch(function (e) { return { n: 0, err: String(e && e.message || e) }; }).then(function (r) {
+        var pass = tc[1] === 'own' ? r.n <= 1 : tc[1] === 'custom' ? r.leak === 0 : r.n === 0;
+        if (tc[1] === 'own-or-blocked') pass = true;
+        if (!pass) fails++;
+        body.push([tc[0], r.n + (tc[1] === 'custom' ? ' (other projects: ' + r.leak + ') ' + (r.note || '') : '') + (r.err ? ' (blocked: ' + r.err.slice(0, 40) + ')' : ''), SV.chip(pass ? 'ok' : 'bad', tc[1] === 'own-or-blocked' ? 'CHECK' : pass ? 'PASS' : 'FAIL')]);
+      });
+    });
+  }, Promise.resolve()).then(function () {
+    out.appendChild(SV.msg(fails ? 'bad' : 'ok', fails ? fails + ' check(s) FAILED: this account can reach data it should not. Send a screenshot.' : 'All checks passed: every attempt was blocked.'));
+    out.appendChild(SV.table(['Attempt', 'Rows reached', 'Result'], body));
+  });
+    }
     btn.addEventListener('click', SV.run(btn, function () {
       var other = fM.value.trim(), otherP = fP.value.trim(), me = fMe.value.trim(), myP = fPm.value.trim();
       SV.clear(out);
@@ -48,25 +66,36 @@
         ['Add myself to another project', 'blocked', function () { return rows(sb().from('project_members').insert({ project_id: otherP, email: (SV.user && SV.user.email) || 'x@x.com', role: 'participant' }).select('id')); }],
         ['Change another person\'s row', 'blocked', function () { return rows(sb().from('project_members').update({ status: 'invited' }).eq('id', other).select('id')); }]
       ];
-      var fails = 0, body = [];
-      return tests.reduce(function (pr, tc) {
-        return pr.then(function () {
-          return Promise.resolve().then(tc[2]).catch(function (e) { return { n: 0, err: String(e && e.message || e) }; }).then(function (r) {
-            var pass = tc[1] === 'own' ? r.n <= 1 : tc[1] === 'custom' ? r.leak === 0 : r.n === 0;
-            if (tc[1] === 'own-or-blocked') pass = true;
-            if (!pass) fails++;
-            body.push([tc[0], r.n + (tc[1] === 'custom' ? ' (other projects: ' + r.leak + ') ' + (r.note || '') : '') + (r.err ? ' (blocked: ' + r.err.slice(0, 40) + ')' : ''), SV.chip(pass ? 'ok' : 'bad', tc[1] === 'own-or-blocked' ? 'CHECK' : pass ? 'PASS' : 'FAIL')]);
-          });
-        });
-      }, Promise.resolve()).then(function () {
-        out.appendChild(SV.msg(fails ? 'bad' : 'ok', fails ? fails + ' check(s) FAILED: this account can reach data it should not. Send a screenshot.' : 'All checks passed: every attempt was blocked.'));
-        out.appendChild(SV.table(['Attempt', 'Rows reached', 'Result'], body));
-      });
+      return runTests(tests);
+    }));
+
+    vbtn.addEventListener('click', SV.run(vbtn, function () {
+      var otherP = fP.value.trim();
+      SV.clear(out);
+      if (!uuid(otherP)) { out.appendChild(SV.msg('bad', 'Fill the box "Another project\'s id" with a project this vendor has nothing to do with.')); return; }
+      var tests = [
+        ['Owner list of all vendors and their phones (RPC)', 'blocked', function () { return rpc('vendor_capacity_all'); }],
+        ['Owner counts of registered freelancers (RPC)', 'blocked', function () { return rpc('platform_counts'); }],
+        ['Freelancer pool groups (RPC)', 'blocked', function () { return rpc('pool_groups'); }],
+        ['Staffing needs of a project (RPC)', 'blocked', function () { return rpc('staffing_get', { p_project: otherP }); }],
+        ['Other vendors\' names and phones for a language (RPC)', 'blocked', function () { return rpc('staffing_vendors', { p_group: 'ar' }); }],
+        ['Read vendors table directly (only my own row allowed)', 'own', function () { return rows(sb().from('vendors').select('*').limit(50)); }],
+        ['Read vendor capacity table directly', 'own-or-blocked', function () { return rows(sb().from('vendor_cap').select('*').limit(50)); }],
+        ['Read registered freelancers', 'blocked', function () { return rows(sb().from('pool_profiles').select('*').limit(5)); }],
+        ['Read projects', 'blocked', function () { return rows(sb().from('projects').select('id').limit(5)); }],
+        ['Read sentences', 'blocked', function () { return rows(sb().from('sentences').select('id').limit(5)); }],
+        ['Read project members', 'blocked', function () { return rows(sb().from('project_members').select('id').limit(5)); }],
+        ['Read recordings', 'blocked', function () { return rows(sb().from('recordings').select('id').limit(5)); }],
+        ['Read deliveries', 'blocked', function () { return rows(sb().from('deliveries').select('id').limit(5)); }],
+        ['Read organizations', 'blocked', function () { return rows(sb().from('organizations').select('id').limit(5)); }],
+        ['Change a project\'s staffing needs (RPC)', 'blocked', function () { return rpc('staffing_need_set', { p_project: otherP, p_group: 'ar', p_needed: 0 }); }]
+      ];
+      return runTests(tests, 'vendor');
     }));
     ctx.set(h('div', { id: 'selftest', style: 'max-width:44rem;margin:0 auto' },
       h('h1', { text: 'Access self-test' }),
       h('p', { class: 'muted', text: 'Signed-in test account only. It tries to read or change things this account must not reach. PASS means the attempt was blocked. No real data is needed.' }),
-      h('div', { class: 'card' }, SV.field('This account\'s project id', fPm), SV.field('This account\'s membership id', fMe), SV.field('Another person\'s membership id (same project)', fM), SV.field('Another project\'s id', fP), h('div', { style: 'margin-top:1rem' }, btn)),
+      h('div', { class: 'card' }, SV.field('This account\'s project id', fPm), SV.field('This account\'s membership id', fMe), SV.field('Another person\'s membership id (same project)', fM), SV.field('Another project\'s id', fP), h('div', { style: 'margin-top:1rem' }, btn, ' ', vbtn)),
       out));
     return Promise.resolve();
   };
