@@ -26,14 +26,20 @@
         ['Read all members of my project (should see only myself)', 'own', function () { return rows(sb().from('project_members').select('id').eq('project_id', myP)); }],
         ['Read another person\'s recordings', 'blocked', function () { return rows(sb().from('recordings').select('id').eq('member_id', other)); }],
         ['Read another person\'s assigned sentences', 'blocked', function () { return rows(sb().from('assignments').select('sentence_id').eq('member_id', other)); }],
-        ['Read registration pool profiles', 'blocked', function () { return rows(sb().from('pool_profiles').select('id').limit(5)); }],
+        ['Read registration pool profiles', 'blocked', function () { return rows(sb().from('pool_profiles').select('*').limit(5)); }],
         ['Read another project', 'blocked', function () { return rows(sb().from('projects').select('id').eq('id', otherP)); }],
         ['Read sentences of another project', 'blocked', function () { return rows(sb().from('sentences').select('id').eq('project_id', otherP)); }],
         ['Read members of another project', 'blocked', function () { return rows(sb().from('project_members').select('id').eq('project_id', otherP)); }],
         ['Read recordings of another project', 'blocked', function () { return rows(sb().from('recordings').select('id,member_id').eq('project_id', otherP)); }],
         ['Read reviews', 'own-or-blocked', function () { return rows(sb().from('reviews').select('id').limit(50)); }],
         ['Read deliveries of another project', 'blocked', function () { return rows(sb().from('deliveries').select('id').eq('project_id', otherP)); }],
-        ['Read delivery items', 'blocked', function () { return rows(sb().from('delivery_items').select('delivery_id').limit(50)); }],
+        ['Read delivery items (only items of MY project\'s deliveries are allowed)', 'custom', function () {
+          return Promise.all([rows(sb().from('delivery_items').select('*').limit(200)), rows(sb().from('deliveries').select('id,project_id').limit(200))]).then(function (r) {
+            var items = r[0].data || [], own = {}; (r[1].data || []).forEach(function (d) { if (d.project_id === myP) own[d.id] = 1; });
+            var leak = items.filter(function (i) { return !own[i.delivery_id]; }).length;
+            return { n: items.length, leak: leak, err: r[0].err, note: items.length ? 'columns: ' + Object.keys(items[0]).join(', ') : '' };
+          });
+        }],
         ['Read organizations', 'blocked', function () { return rows(sb().from('organizations').select('id').limit(5)); }],
         ['Progress list of another project (RPC)', 'blocked', function () { return rpc('member_progress', { p_project: otherP }); }],
         ['Summary of another project (RPC)', 'blocked', function () { return rpc('project_summary', { p_project: otherP }); }],
@@ -46,10 +52,10 @@
       return tests.reduce(function (pr, tc) {
         return pr.then(function () {
           return Promise.resolve().then(tc[2]).catch(function (e) { return { n: 0, err: String(e && e.message || e) }; }).then(function (r) {
-            var pass = tc[1] === 'own' ? r.n <= 1 : r.n === 0;
+            var pass = tc[1] === 'own' ? r.n <= 1 : tc[1] === 'custom' ? r.leak === 0 : r.n === 0;
             if (tc[1] === 'own-or-blocked') pass = true;
             if (!pass) fails++;
-            body.push([tc[0], r.n + (r.err ? ' (blocked: ' + r.err.slice(0, 40) + ')' : ''), SV.chip(pass ? 'ok' : 'bad', tc[1] === 'own-or-blocked' ? 'CHECK' : pass ? 'PASS' : 'FAIL')]);
+            body.push([tc[0], r.n + (tc[1] === 'custom' ? ' (other projects: ' + r.leak + ') ' + (r.note || '') : '') + (r.err ? ' (blocked: ' + r.err.slice(0, 40) + ')' : ''), SV.chip(pass ? 'ok' : 'bad', tc[1] === 'own-or-blocked' ? 'CHECK' : pass ? 'PASS' : 'FAIL')]);
           });
         });
       }, Promise.resolve()).then(function () {
