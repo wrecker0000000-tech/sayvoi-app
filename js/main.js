@@ -23,7 +23,7 @@
     var nav = SV.clear(SV.$('topnav')), here = location.hash || '#/';
     if (!SV.user) return;
     var items = [['#/', t('nav_home')]];
-    if (SV.isOwner()) { items.push(['#/pool', t('nav_pool')]); items.push(['#/capacity', t('nav_capacity')]); items.push(['#/team', t('nav_team')]); }
+    if (SV.isOwner()) { items.push(['#/pool', t('nav_pool')]); items.push(['#/capacity', t('nav_capacity')]); items.push(['#/team', t('nav_team')]); items.push(['#/requests', t('nav_requests')]); }
     items.push(['#/guide', t('nav_guide')]);
     items.forEach(function (it) {
       var on = it[0] === '#/' ? here === '#/' || here === '' : here.indexOf(it[0]) === 0;
@@ -67,7 +67,8 @@
         h('p', { class: 'muted small', text: t('no_account_yet') }),
         h('div', { class: 'row' },
           h('button', { class: 'btn ghost', id: 'firsttime', type: 'button', text: t('create_account'), onclick: function () { showLogin(email.value.trim().toLowerCase(), 'otp'); } }),
-          h('button', { class: 'btn ghost', id: 'forgotpw', type: 'button', text: t('forgot_pw'), onclick: function () { showLogin(email.value.trim().toLowerCase(), 'otp'); } }))));
+          h('button', { class: 'btn ghost', id: 'forgotpw', type: 'button', text: t('forgot_pw'), onclick: function () { showLogin(email.value.trim().toLowerCase(), 'otp'); } }))),
+      h('p', { class: 'muted small', style: 'margin-top:1rem' }, t('rq_login_link'), ' ', h('a', { href: '#/request', id: 'rq_link', text: t('rq_title') })));
     SV.clear(main).appendChild(form);
     (prefillEmail ? pw : email).focus();
   }
@@ -128,7 +129,12 @@
   SV.go = function (hash) { if (location.hash === hash) route(); else location.hash = hash; };
 
   function route() {
-    if (!SV.user) return;
+    var p0 = parse(), pub = p0[0] === 'request';
+    if (!SV.user) {
+      if (pub) { SV._pub = true; chrome(); var tk = ++SV.nav; SV.views.request({ tok: tk, set: function (n) { if (SV.nav === tk) { SV.clear(SV.$('main')).appendChild(n); window.scrollTo(0, 0); } }, live: function () { return SV.nav === tk; } }); }
+      else if (SV._pub) { SV._pub = false; boot(); }
+      return;
+    }
     chrome();
     var p = parse(), tok = ++SV.nav, main = SV.$('main');
     var ctx = { tok: tok, set: function (node) { if (SV.nav === tok) { SV.clear(main).appendChild(node); window.scrollTo(0, 0); } }, live: function () { return SV.nav === tok; } };
@@ -144,6 +150,8 @@
     else if (p[0] === 'join' && p[1]) v = SV.views.join(ctx, p[1]);
     else if (p[0] === 'register' && !SV.isStaff()) v = SV.views.register(ctx);
     else if (p[0] === 'start' && !SV.isStaff()) v = SV.views.start(ctx);
+    else if (p[0] === 'request') v = SV.views.request(ctx);
+    else if (p[0] === 'requests' && SV.isOwner()) v = SV.views.requests(ctx);
     else if (p[0] === 'guide') v = SV.views.guide(ctx);
     else if (p[0] === 'selftest') v = SV.views.selftest(ctx);
     else if (p[0] === 'staffing') v = SV.isOwner() ? SV.views.staffing(ctx) : null;
@@ -299,6 +307,7 @@
         sumBox.appendChild(sumCard('#/pool', c ? c.speakers : g.reduce(function (n, x) { return n + x.n; }, 0), t('sum_freelancers')));
         sumBox.appendChild(sumCard('#/capacity', c ? c.vendors : Object.keys(seen).length, t('sum_vendors_reg')));
         sumBox.appendChild(sumCard('#/pool', g.length, t('sum_langs')));
+        SV.ok(sb.rpc('owner_requests_count')).then(function (n) { if (n) sumBox.insertBefore(sumCard('#/requests', n, t('rq_new_n')), sumBox.firstChild); }).catch(function () { /* optional */ });
         sumBox.appendChild(sumCard('#/capacity', cap, t('sum_capacity')));
       }));
     }
@@ -365,7 +374,7 @@
   function boot() {
     return sb.auth.getSession().then(function (r) {
       var s = r.data && r.data.session;
-      if (!s) { SV.user = null; SV.profile = null; showLogin(); SV.started = true; return; }
+      if (!s) { SV.user = null; SV.profile = null; SV.started = true; if (parse()[0] === 'request') route(); else showLogin(); return; }
       if (!(s.user.user_metadata && s.user.user_metadata.has_password)) { SV.user = null; SV.profile = null; SV.started = true; showSetPassword(s.user); return; }
       SV.user = s.user;
       return sb.from('profiles').select('*').eq('id', s.user.id).maybeSingle().then(function (pr) {

@@ -58,6 +58,8 @@
             return { n: items.length, leak: leak, err: r[0].err, note: items.length ? 'columns: ' + Object.keys(items[0]).join(', ') : '' };
           });
         }],
+        ['Read project requests table directly', 'blocked', function () { return rows(sb().from('project_requests').select('id').limit(5)); }],
+        ['Owner inbox of project requests (RPC)', 'blocked', function () { return rpc('owner_requests'); }],
         ['Read organizations', 'blocked', function () { return rows(sb().from('organizations').select('id').limit(5)); }],
         ['Progress list of another project (RPC)', 'blocked', function () { return rpc('member_progress', { p_project: otherP }); }],
         ['Summary of another project (RPC)', 'blocked', function () { return rpc('project_summary', { p_project: otherP }); }],
@@ -87,6 +89,8 @@
         ['Read project members', 'blocked', function () { return rows(sb().from('project_members').select('id').limit(5)); }],
         ['Read recordings', 'blocked', function () { return rows(sb().from('recordings').select('id').limit(5)); }],
         ['Read deliveries', 'blocked', function () { return rows(sb().from('deliveries').select('id').limit(5)); }],
+        ['Read project requests table directly', 'blocked', function () { return rows(sb().from('project_requests').select('id').limit(5)); }],
+        ['Owner inbox of project requests (RPC)', 'blocked', function () { return rpc('owner_requests'); }],
         ['Read organizations', 'blocked', function () { return rows(sb().from('organizations').select('id').limit(5)); }],
         ['Change a project\'s staffing needs (RPC)', 'blocked', function () { return rpc('staffing_need_set', { p_project: otherP, p_group: 'ar', p_needed: 0 }); }]
       ];
