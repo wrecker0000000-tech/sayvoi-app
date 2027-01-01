@@ -145,6 +145,7 @@
     else if (p[0] === 'register' && !SV.isStaff()) v = SV.views.register(ctx);
     else if (p[0] === 'start' && !SV.isStaff()) v = SV.views.start(ctx);
     else if (p[0] === 'guide') v = SV.views.guide(ctx);
+    else if (p[0] === 'selftest') v = SV.views.selftest(ctx);
     else if (p[0] === 'staffing') v = SV.isOwner() ? SV.views.staffing(ctx) : null;
     else if (p[0] === 'capacity') v = SV.isOwner() ? SV.views.capacityAll(ctx) : (SV.isStaff() ? null : SV.views.capacity(ctx));
     else v = home(ctx);

@@ -1,0 +1,67 @@
+/* Hidden access self-test (#/selftest). Run while signed in as an ordinary test account.
+   It only tries to read or change things that account must NOT be able to reach; PASS means the attempt was blocked. */
+(function () {
+  var SV = window.SV, h = SV.h, t = SV.t;
+  var sb = function () { return SV.sb; };
+  SV.views = SV.views || {};
+
+  function uuid(v) { return /^[\w-]{6,}$/.test((v || '').trim()); }
+  // Each probe resolves to { n: rows reached, err: text }. "Blocked" = error or zero rows.
+  function rows(q) { return q.then(function (r) { return r.error ? { n: 0, err: r.error.message } : { n: (r.data || []).length, data: r.data }; }, function (e) { return { n: 0, err: String(e && e.message || e) }; }); }
+  function rpc(name, args) { return Promise.resolve(sb().rpc(name, args)).then(function (r) { if (r.error) return { n: 0, err: r.error.message }; var d = r.data; return { n: Array.isArray(d) ? d.length : (d ? 1 : 0), data: d }; }, function (e) { return { n: 0, err: String(e && e.message || e) }; }); }
+
+  SV.views.selftest = function (ctx) {
+    var out = h('div', { id: 'st_out' });
+    var fM = h('input', { type: 'text', id: 'st_m', dir: 'ltr', placeholder: 'id of ANOTHER person in the same project' });
+    var fP = h('input', { type: 'text', id: 'st_p', dir: 'ltr', placeholder: 'id of a project this account is NOT in' });
+    var fMe = h('input', { type: 'text', id: 'st_me', dir: 'ltr', placeholder: 'id of THIS account in its project' });
+    var fPm = h('input', { type: 'text', id: 'st_pm', dir: 'ltr', placeholder: 'id of this account\'s own project' });
+    var btn = h('button', { class: 'btn', id: 'st_go', type: 'button', text: 'Run the test' });
+    btn.addEventListener('click', SV.run(btn, function () {
+      var other = fM.value.trim(), otherP = fP.value.trim(), me = fMe.value.trim(), myP = fPm.value.trim();
+      SV.clear(out);
+      if (![other, otherP, me, myP].every(uuid)) { out.appendChild(SV.msg('bad', 'Fill all four ids (long codes of letters, numbers and dashes).')); return; }
+      var tests = [
+        ['Read another person\'s membership row', 'blocked', function () { return rows(sb().from('project_members').select('id,email').eq('id', other)); }],
+        ['Read all members of my project (should see only myself)', 'own', function () { return rows(sb().from('project_members').select('id').eq('project_id', myP)); }],
+        ['Read another person\'s recordings', 'blocked', function () { return rows(sb().from('recordings').select('id').eq('member_id', other)); }],
+        ['Read another person\'s assigned sentences', 'blocked', function () { return rows(sb().from('assignments').select('sentence_id').eq('member_id', other)); }],
+        ['Read registration pool profiles', 'blocked', function () { return rows(sb().from('pool_profiles').select('id').limit(5)); }],
+        ['Read another project', 'blocked', function () { return rows(sb().from('projects').select('id').eq('id', otherP)); }],
+        ['Read sentences of another project', 'blocked', function () { return rows(sb().from('sentences').select('id').eq('project_id', otherP)); }],
+        ['Read members of another project', 'blocked', function () { return rows(sb().from('project_members').select('id').eq('project_id', otherP)); }],
+        ['Read recordings of another project', 'blocked', function () { return rows(sb().from('recordings').select('id,member_id').eq('project_id', otherP)); }],
+        ['Read reviews', 'own-or-blocked', function () { return rows(sb().from('reviews').select('id').limit(50)); }],
+        ['Read deliveries of another project', 'blocked', function () { return rows(sb().from('deliveries').select('id').eq('project_id', otherP)); }],
+        ['Read delivery items', 'blocked', function () { return rows(sb().from('delivery_items').select('delivery_id').limit(50)); }],
+        ['Read organizations', 'blocked', function () { return rows(sb().from('organizations').select('id').limit(5)); }],
+        ['Progress list of another project (RPC)', 'blocked', function () { return rpc('member_progress', { p_project: otherP }); }],
+        ['Summary of another project (RPC)', 'blocked', function () { return rpc('project_summary', { p_project: otherP }); }],
+        ['List recording files of another project', 'blocked', function () { return sb().storage.from('recordings').list(otherP).then(function (r) { return r.error ? { n: 0, err: r.error.message } : { n: (r.data || []).length }; }, function (e) { return { n: 0, err: String(e) }; }); }],
+        ['Change my own role (no-op write)', 'blocked', function () { return rows(sb().from('project_members').update({ role: 'owner' }).eq('id', me).neq('role', 'owner').select('id')); }],
+        ['Add myself to another project', 'blocked', function () { return rows(sb().from('project_members').insert({ project_id: otherP, email: (SV.user && SV.user.email) || 'x@x.com', role: 'participant' }).select('id')); }],
+        ['Change another person\'s row', 'blocked', function () { return rows(sb().from('project_members').update({ status: 'invited' }).eq('id', other).select('id')); }]
+      ];
+      var fails = 0, body = [];
+      return tests.reduce(function (pr, tc) {
+        return pr.then(function () {
+          return Promise.resolve().then(tc[2]).catch(function (e) { return { n: 0, err: String(e && e.message || e) }; }).then(function (r) {
+            var pass = tc[1] === 'own' ? r.n <= 1 : r.n === 0;
+            if (tc[1] === 'own-or-blocked') pass = true;
+            if (!pass) fails++;
+            body.push([tc[0], r.n + (r.err ? ' (blocked: ' + r.err.slice(0, 40) + ')' : ''), SV.chip(pass ? 'ok' : 'bad', tc[1] === 'own-or-blocked' ? 'CHECK' : pass ? 'PASS' : 'FAIL')]);
+          });
+        });
+      }, Promise.resolve()).then(function () {
+        out.appendChild(SV.msg(fails ? 'bad' : 'ok', fails ? fails + ' check(s) FAILED: this account can reach data it should not. Send a screenshot.' : 'All checks passed: every attempt was blocked.'));
+        out.appendChild(SV.table(['Attempt', 'Rows reached', 'Result'], body));
+      });
+    }));
+    ctx.set(h('div', { id: 'selftest', style: 'max-width:44rem;margin:0 auto' },
+      h('h1', { text: 'Access self-test' }),
+      h('p', { class: 'muted', text: 'Signed-in test account only. It tries to read or change things this account must not reach. PASS means the attempt was blocked. No real data is needed.' }),
+      h('div', { class: 'card' }, SV.field('This account\'s project id', fPm), SV.field('This account\'s membership id', fMe), SV.field('Another person\'s membership id (same project)', fM), SV.field('Another project\'s id', fP), h('div', { style: 'margin-top:1rem' }, btn)),
+      out));
+    return Promise.resolve();
+  };
+})();
