@@ -1,0 +1,26 @@
+# Every 30 minutes, asks Supabase how many NEW project requests arrived in the last 60 minutes.
+# If there is at least one, this job fails on purpose, so GitHub emails you "run failed".
+# It sees only a number. No secrets are needed (public key only).
+name: request-alert
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Count new requests
+        env:
+          URL: https://bqanyocnjsxyfouynadq.supabase.co
+          KEY: sb_publishable_LdcbHS0szlQW4J6p3aNTfA_zUFer7Hv
+        run: |
+          set -u
+          body=$(curl -s --max-time 30 -X POST -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{"p_minutes":60}' "$URL/rest/v1/rpc/recent_request_count" || echo "")
+          echo "answer: $body"
+          case "$body" in
+            ''|*[!0-9]*) echo "Could not read the count"; exit 0 ;;
+          esac
+          if [ "$body" -gt 0 ]; then echo "::error::$body new project request(s) in the last hour. Open the Requests tab in the platform."; exit 1; fi
+          echo "No new requests."
