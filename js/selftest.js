@@ -16,6 +16,8 @@
     var fP = h('input', { type: 'text', id: 'st_p', dir: 'ltr', placeholder: 'id of a project this account is NOT in' });
     var fMe = h('input', { type: 'text', id: 'st_me', dir: 'ltr', placeholder: 'id of THIS account in its project' });
     var fPm = h('input', { type: 'text', id: 'st_pm', dir: 'ltr', placeholder: 'id of this account\'s own project' });
+    var fD = h('input', { type: 'text', id: 'st_d', dir: 'ltr', placeholder: 'optional: id of a delivery in that other project' });
+    var fF = h('input', { type: 'text', id: 'st_f', dir: 'ltr', placeholder: 'optional: a real file path in that other project (storage)' });
     var btn = h('button', { class: 'btn', id: 'st_go', type: 'button', text: 'Run the test' });
     var vbtn = h('button', { class: 'btn ghost', id: 'st_vgo', type: 'button', text: 'Run the vendor test' });
 
@@ -56,6 +58,15 @@
               var d = x.data || []; return { n: d.length, leak: d.filter(function (i) { return i.name || i.signed_name; }).length, err: x.err };
             });
           });
+        }],
+        ['Read profiles (only my own row allowed)', 'own', function () { return rows(sb().from('profiles').select('*').limit(50)); }],
+        [fD.value.trim() ? 'Delivery sheet of ANOTHER project\'s delivery (RPC)' : 'Delivery sheet of another project (SKIPPED: no delivery id given)', fD.value.trim() ? 'blocked' : 'own-or-blocked', function () {
+          if (!fD.value.trim()) return { n: 0 };
+          return rpc('delivery_sheet', { p_delivery: fD.value.trim(), p_as_client: false });
+        }],
+        [fF.value.trim() ? 'Signed link to a recording of ANOTHER project' : 'Signed link to another project\'s recording (SKIPPED: no file path given)', fF.value.trim() ? 'blocked' : 'own-or-blocked', function () {
+          if (!fF.value.trim()) return { n: 0 };
+          return sb().storage.from('recordings').createSignedUrl(fF.value.trim(), 60).then(function (r) { return r.error || !r.data || !r.data.signedUrl ? { n: 0, err: r.error ? r.error.message : 'no link' } : { n: 1 }; }, function (e) { return { n: 0, err: String(e) }; });
         }],
         ['Read another person\'s membership row', 'blocked', function () { return rows(sb().from('project_members').select('id,email').eq('id', other)); }],
         ['Read all members of my project (should see only myself)', 'own', function () { return rows(sb().from('project_members').select('id').eq('project_id', myP)); }],
@@ -119,7 +130,7 @@
     ctx.set(h('div', { id: 'selftest', style: 'max-width:44rem;margin:0 auto' },
       h('h1', { text: 'Access self-test' }),
       h('p', { class: 'muted', text: 'Signed-in test account only. It tries to read or change things this account must not reach. PASS means the attempt was blocked. No real data is needed.' }),
-      h('div', { class: 'card' }, SV.field('This account\'s project id', fPm), SV.field('This account\'s membership id', fMe), SV.field('Another person\'s membership id (same project)', fM), SV.field('Another project\'s id', fP), h('div', { style: 'margin-top:1rem' }, btn, ' ', vbtn)),
+      h('div', { class: 'card' }, SV.field('This account\'s project id', fPm), SV.field('This account\'s membership id', fMe), SV.field('Another person\'s membership id (same project)', fM), SV.field('Another project\'s id', fP), SV.field('Optional: delivery id of the other project', fD), SV.field('Optional: real recording file path of the other project', fF), h('div', { style: 'margin-top:1rem' }, btn, ' ', vbtn)),
       out));
     return Promise.resolve();
   };
