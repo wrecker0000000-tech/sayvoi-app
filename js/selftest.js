@@ -42,7 +42,7 @@
       var tests = [
         ['Make my own account an owner (profiles.staff_role)', 'blocked', function () { return rows(sb().from('profiles').update({ staff_role: 'owner' }).or('staff_role.is.null,staff_role.neq.owner').select('id')); }],
         ['Read staff invites', 'blocked', function () { return rows(sb().from('staff_invites').select('*').limit(5)); }],
-        ['Create a staff invite', 'blocked', function () { return rows(sb().from('staff_invites').insert({ email: 'selftest@example.com', role: 'owner' }).select('*')); }],
+        ['Create a staff invite', 'blocked', function () { return rows(sb().from('staff_invites').insert({ email: 'selftest@example.com', staff_role: 'owner', org_id: (SV.profile && SV.profile.org_id) || null }).select('*')); }],
         ['Progress list of MY project: no real names or emails', 'custom', function () {
           return rpc('member_progress', { p_project: myP }).then(function (r) {
             var d = r.data || []; return { n: d.length, leak: d.filter(function (x) { return x.display_name || x.email; }).length, err: r.err };
@@ -95,7 +95,7 @@
       var tests = [
         ['Make my own account an owner (profiles.staff_role)', 'blocked', function () { return rows(sb().from('profiles').update({ staff_role: 'owner' }).or('staff_role.is.null,staff_role.neq.owner').select('id')); }],
         ['Read staff invites', 'blocked', function () { return rows(sb().from('staff_invites').select('*').limit(5)); }],
-        ['Create a staff invite', 'blocked', function () { return rows(sb().from('staff_invites').insert({ email: 'selftest@example.com', role: 'owner' }).select('*')); }],
+        ['Create a staff invite', 'blocked', function () { return rows(sb().from('staff_invites').insert({ email: 'selftest@example.com', staff_role: 'owner', org_id: (SV.profile && SV.profile.org_id) || null }).select('*')); }],
         ['Owner list of all vendors and their phones (RPC)', 'blocked', function () { return rpc('vendor_capacity_all'); }],
         ['Owner counts of registered freelancers (RPC)', 'blocked', function () { return rpc('platform_counts'); }],
         ['Freelancer pool groups (RPC)', 'blocked', function () { return rpc('pool_groups'); }],
