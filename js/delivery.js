@@ -290,8 +290,8 @@
           downloadControls(d, p, false), box));
       });
       el.appendChild(h('h2', { text: t('progress') }));
-      el.appendChild(prog.length ? SV.table([t('code'), t('name'), t('progress')], prog.map(function (x) {
-        return [h('span', { class: 'ltr', text: x.code || '' }), x.display_name || '', h('div', null, h('div', { class: 'small', text: x.submitted + ' / ' + x.assigned }), SV.bar(x.submitted, x.assigned))];
+      el.appendChild(prog.length ? SV.table([t('code'), t('progress')], prog.map(function (x) {
+        return [h('span', { class: 'ltr', text: x.code || '' }), h('div', null, h('div', { class: 'small', text: x.submitted + ' / ' + x.assigned }), SV.bar(x.submitted, x.assigned))];
       })) : h('p', { class: 'muted', text: t('empty') }));
       ctx.set(el);
     });

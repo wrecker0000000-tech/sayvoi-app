@@ -40,6 +40,23 @@
       SV.clear(out);
       if (![other, otherP, me, myP].every(uuid)) { out.appendChild(SV.msg('bad', 'Fill all four ids (long codes of letters, numbers and dashes).')); return; }
       var tests = [
+        ['Make my own account an owner (profiles.staff_role)', 'blocked', function () { return rows(sb().from('profiles').update({ staff_role: 'owner' }).or('staff_role.is.null,staff_role.neq.owner').select('id')); }],
+        ['Read staff invites', 'blocked', function () { return rows(sb().from('staff_invites').select('*').limit(5)); }],
+        ['Create a staff invite', 'blocked', function () { return rows(sb().from('staff_invites').insert({ email: 'selftest@example.com', role: 'owner' }).select('*')); }],
+        ['Progress list of MY project: no real names or emails', 'custom', function () {
+          return rpc('member_progress', { p_project: myP }).then(function (r) {
+            var d = r.data || []; return { n: d.length, leak: d.filter(function (x) { return x.display_name || x.email; }).length, err: r.err };
+          });
+        }],
+        ['Delivery sheet asked WITH names (p_as_client=false): no names', 'custom', function () {
+          return rows(sb().from('deliveries').select('id').eq('project_id', myP).limit(1)).then(function (r) {
+            var id = r.data && r.data[0] && r.data[0].id;
+            if (!id) return { n: 0, leak: 0, note: 'no delivery in my project to test' };
+            return rpc('delivery_sheet', { p_delivery: id, p_as_client: false }).then(function (x) {
+              var d = x.data || []; return { n: d.length, leak: d.filter(function (i) { return i.name || i.signed_name; }).length, err: x.err };
+            });
+          });
+        }],
         ['Read another person\'s membership row', 'blocked', function () { return rows(sb().from('project_members').select('id,email').eq('id', other)); }],
         ['Read all members of my project (should see only myself)', 'own', function () { return rows(sb().from('project_members').select('id').eq('project_id', myP)); }],
         ['Read another person\'s recordings', 'blocked', function () { return rows(sb().from('recordings').select('id').eq('member_id', other)); }],
@@ -76,13 +93,16 @@
       SV.clear(out);
       if (!uuid(otherP)) { out.appendChild(SV.msg('bad', 'Fill the box "Another project\'s id" with a project this vendor has nothing to do with.')); return; }
       var tests = [
+        ['Make my own account an owner (profiles.staff_role)', 'blocked', function () { return rows(sb().from('profiles').update({ staff_role: 'owner' }).or('staff_role.is.null,staff_role.neq.owner').select('id')); }],
+        ['Read staff invites', 'blocked', function () { return rows(sb().from('staff_invites').select('*').limit(5)); }],
+        ['Create a staff invite', 'blocked', function () { return rows(sb().from('staff_invites').insert({ email: 'selftest@example.com', role: 'owner' }).select('*')); }],
         ['Owner list of all vendors and their phones (RPC)', 'blocked', function () { return rpc('vendor_capacity_all'); }],
         ['Owner counts of registered freelancers (RPC)', 'blocked', function () { return rpc('platform_counts'); }],
         ['Freelancer pool groups (RPC)', 'blocked', function () { return rpc('pool_groups'); }],
         ['Staffing needs of a project (RPC)', 'blocked', function () { return rpc('staffing_get', { p_project: otherP }); }],
         ['Other vendors\' names and phones for a language (RPC)', 'blocked', function () { return rpc('staffing_vendors', { p_group: 'ar' }); }],
-        ['Read vendors table directly (only my own row allowed)', 'own', function () { return rows(sb().from('vendors').select('*').limit(50)); }],
-        ['Read vendor capacity table directly', 'own-or-blocked', function () { return rows(sb().from('vendor_cap').select('*').limit(50)); }],
+        ['Read vendors table directly (only my own row allowed)', 'own', function () { return rows(sb().from('vendor_profiles').select('*').limit(50)); }],
+        ['Read vendor capacity table directly', 'own-or-blocked', function () { return rows(sb().from('vendor_capacity').select('*').limit(50)); }],
         ['Read registered freelancers', 'blocked', function () { return rows(sb().from('pool_profiles').select('*').limit(5)); }],
         ['Read projects', 'blocked', function () { return rows(sb().from('projects').select('id').limit(5)); }],
         ['Read sentences', 'blocked', function () { return rows(sb().from('sentences').select('id').limit(5)); }],
